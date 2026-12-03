@@ -17,6 +17,9 @@
     "gemini-api"
   ],
   "license": "ISC",
+  "engines": {
+    "node": ">=22.13.0 <23.0.0"
+  },
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -28,7 +31,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
-    "antigravity-harness": "github:hanrytran12/antigravity-harness",
+    "antigravity-harness": "github:hanrytran12/antigravity-harness#ced8f24e291a5e391f9ea50cdaee22e7349e2dba",
     "jsdom": "^29.1.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
