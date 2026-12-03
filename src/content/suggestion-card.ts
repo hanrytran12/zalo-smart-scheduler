@@ -1,0 +1,179 @@
+import type { CompleteEventDraft } from "../domain/schemas.js";
+import {
+  appendAmbiguityBanner, appendStatusAndSafeLink, CARD_HOST_ID, CARD_STYLES,
+  createActionButton, createCardHeader, createLabeledInput
+} from "./card-dom.js";
+import {
+  buildCompleteDraftFromEdits, extractInitialEditValues,
+  type DraftEditValues, type QueuedSuggestionItem, type SuggestionQueueStore
+} from "./suggestion-queue.js";
+
+export interface SuggestionCardCallbacks {
+  readonly onSave: (payload: {
+    readonly suggestionId: string;
+    readonly draftRevision: number;
+    readonly expectedChatId: string | null;
+    readonly draft: CompleteEventDraft;
+  }) => void;
+  readonly onDismiss: (payload: { readonly suggestionId: string; readonly draftRevision: number }) => void;
+}
+
+export class SuggestionCardController {
+  private readonly doc: Document;
+  private readonly queue: SuggestionQueueStore;
+  private readonly callbacks: SuggestionCardCallbacks;
+  private readonly fallbackOffset: string | undefined;
+  private readonly editsBySuggestion = new Map<string, DraftEditValues>();
+  private readonly resolvedAmbiguityKeys = new Set<string>();
+
+  private hostEl: HTMLDivElement | null = null;
+  private shadowRoot: ShadowRoot | null = null;
+  private containerEl: HTMLDivElement | null = null;
+  private saveBtnEl: HTMLButtonElement | null = null;
+
+  constructor(deps: { readonly doc: Document; readonly queue: SuggestionQueueStore; readonly callbacks: SuggestionCardCallbacks; readonly fallbackOffset?: string }) {
+    this.doc = deps.doc;
+    this.queue = deps.queue;
+    this.callbacks = deps.callbacks;
+    this.fallbackOffset = deps.fallbackOffset;
+  }
+
+  getShadowRoot(): ShadowRoot | null { return this.shadowRoot; }
+
+  private ensureMounted(): void {
+    if (this.hostEl !== null && this.hostEl.isConnected && this.shadowRoot !== null && this.containerEl !== null) return;
+    const host = this.doc.createElement("div");
+    host.id = CARD_HOST_ID;
+    // Closed Shadow DOM prevents untrusted host-page JS from traversing host.shadowRoot to tamper draft inputs.
+    const shadow = host.attachShadow({ mode: "closed" });
+    const style = this.doc.createElement("style");
+    style.textContent = CARD_STYLES;
+    const container = this.doc.createElement("div");
+    shadow.append(style, container);
+    (this.doc.body ?? this.doc.documentElement).appendChild(host);
+    this.hostEl = host;
+    this.shadowRoot = shadow;
+    this.containerEl = container;
+  }
+
+  unmount(): void {
+    this.saveBtnEl = null;
+    this.containerEl = null;
+    this.shadowRoot = null;
+    this.hostEl?.remove();
+    this.hostEl = null;
+    this.editsBySuggestion.clear();
+    this.resolvedAmbiguityKeys.clear();
+  }
+
+  private editKey(item: QueuedSuggestionItem): string { return `${item.suggestionId}:${item.draftRevision}`; }
+
+  private getEditsFor(item: QueuedSuggestionItem): DraftEditValues {
+    const key = this.editKey(item);
+    const existing = this.editsBySuggestion.get(key);
+    if (existing !== undefined) return existing;
+    const initial = extractInitialEditValues(item.draft);
+    this.editsBySuggestion.set(key, initial);
+    return initial;
+  }
+
+  private pruneStaleEdits(): void {
+    const activeKeys = new Set(this.queue.getAll().map((x) => this.editKey(x)));
+    for (const key of this.editsBySuggestion.keys()) if (!activeKeys.has(key)) this.editsBySuggestion.delete(key);
+    for (const key of this.resolvedAmbiguityKeys) if (!activeKeys.has(key)) this.resolvedAmbiguityKeys.delete(key);
+  }
+
+  private requiresAmbiguityResolution(item: QueuedSuggestionItem): boolean {
+    return item.draft.status === "ambiguous" && item.draft.missingFields.length > 0 && !this.resolvedAmbiguityKeys.has(this.editKey(item));
+  }
+
+  private isSaveDisabled(item: QueuedSuggestionItem, edits: DraftEditValues): boolean {
+    if (item.status === "saving" || item.status === "saved") return true;
+    if (this.requiresAmbiguityResolution(item)) return true;
+    return !buildCompleteDraftFromEdits(item.draft, edits, this.fallbackOffset).ok;
+  }
+
+  handleUserAction(action: "save" | "dismiss" | "prev" | "next" | "confirm-ambiguity", event: Pick<Event, "isTrusted">): boolean {
+    if (event.isTrusted !== true) return false;
+    const item = this.queue.getActive();
+    if (item === null) return false;
+    if (action === "prev" || action === "next") {
+      if (action === "prev") this.queue.prev();
+      else this.queue.next();
+      this.render();
+      return true;
+    }
+    if (action === "confirm-ambiguity") {
+      this.resolvedAmbiguityKeys.add(this.editKey(item));
+      this.render();
+      return true;
+    }
+    if (action === "dismiss") {
+      const key = this.editKey(item);
+      this.editsBySuggestion.delete(key);
+      this.resolvedAmbiguityKeys.delete(key);
+      this.callbacks.onDismiss({ suggestionId: item.suggestionId, draftRevision: item.draftRevision });
+      return true;
+    }
+    const edits = this.getEditsFor(item);
+    if (this.isSaveDisabled(item, edits)) return false;
+    const assembled = buildCompleteDraftFromEdits(item.draft, edits, this.fallbackOffset);
+    if (!assembled.ok) return false;
+    this.callbacks.onSave({ suggestionId: item.suggestionId, draftRevision: item.draftRevision, expectedChatId: item.chatId, draft: assembled.draft });
+    return true;
+  }
+
+  render(): void {
+    this.pruneStaleEdits();
+    const item = this.queue.getActive();
+    if (item === null) {
+      this.containerEl?.replaceChildren();
+      this.saveBtnEl = null;
+      return;
+    }
+    this.ensureMounted();
+    if (this.containerEl === null) return;
+    this.containerEl.replaceChildren();
+
+    const card = this.doc.createElement("div");
+    card.className = "card";
+    card.setAttribute("data-suggestion-id", item.suggestionId);
+    card.appendChild(createCardHeader(this.doc, this.queue.getCounterLabel(), this.queue.getSize() > 1, (e) => { this.handleUserAction("prev", e); }, (e) => { this.handleUserAction("next", e); }));
+
+    const edits = this.getEditsFor(item);
+    const showConfirm = this.requiresAmbiguityResolution(item) && buildCompleteDraftFromEdits(item.draft, edits, this.fallbackOffset).ok;
+    appendAmbiguityBanner(this.doc, card, item, showConfirm, (e) => { this.handleUserAction("confirm-ambiguity", e); });
+
+    const makeField = (key: keyof DraftEditValues, label: string, type: string): HTMLDivElement =>
+      createLabeledInput(this.doc, key, label, type, edits[key], (val) => {
+        const next = { ...this.getEditsFor(item), [key]: val };
+        this.editsBySuggestion.set(this.editKey(item), next);
+        if (item.draft.status === "ambiguous" && (key === "startTime" || key === "endTime" || key === "date" || key === "title")) {
+          this.resolvedAmbiguityKeys.add(this.editKey(item));
+        }
+        if (this.saveBtnEl !== null) this.saveBtnEl.disabled = this.isSaveDisabled(item, next);
+      });
+    const timeRow = this.doc.createElement("div");
+    timeRow.className = "row";
+    timeRow.append(makeField("startTime", "Bắt đầu", "time"), makeField("endTime", "Kết thúc", "time"));
+    card.append(makeField("title", "Tiêu đề", "text"), makeField("date", "Ngày", "date"), timeRow, makeField("location", "Địa điểm", "text"));
+
+    const snip = this.doc.createElement("div");
+    snip.className = "snip";
+    snip.setAttribute("data-role", "snippet");
+    snip.textContent = item.draft.sourceSnippet;
+    card.appendChild(snip);
+    appendStatusAndSafeLink(this.doc, card, item);
+
+    const acts = this.doc.createElement("div");
+    acts.className = "acts";
+    const dismissBtn = createActionButton(this.doc, "dismiss", "Bỏ qua", (e) => { this.handleUserAction("dismiss", e); });
+    const saveBtn = createActionButton(this.doc, "save", item.status === "saved" ? "Đã lưu" : "Lưu Calendar", (e) => { this.handleUserAction("save", e); }, {
+      primary: true, disabled: this.isSaveDisabled(item, edits)
+    });
+    this.saveBtnEl = saveBtn;
+    acts.append(dismissBtn, saveBtn);
+    card.appendChild(acts);
+    this.containerEl.appendChild(card);
+  }
+}

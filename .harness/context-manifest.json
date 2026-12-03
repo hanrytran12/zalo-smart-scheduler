@@ -1,22 +1,16 @@
 {
   "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-03T19:17:29.061Z",
+  "generatedAt": "2026-12-03T20:07:09.625Z",
   "activeRun": null,
-  "activeFeatureId": "zalo-dom-observer",
+  "activeFeatureId": "extension-runtime",
   "activePlanPath": null,
   "acceptanceCriteria": [
-    "Initial-load and scroll-up historical messages trigger 0 suggestions while newly arriving messages capture stable IDs and context",
-    "Switching chats during extraction prevents stale suggestions from rendering in the newly active chat",
-    "Shadow DOM card disables Save until incomplete ambiguous draft fields are completed, checks event.isTrusted, supports <= 5 queued suggestions (1/N), and renders strictly without innerHTML"
+    "SW rejects unauthorized opt-in bypass, spoofed source flags, Content Script credential requests, stale/replayed/cross-tab Calendar writes, and keeps Automatic Detection OFF until explicit consent is granted",
+    "Multi-tab duplicate detections deduplicate to 1 Gemini call, shared rate limiter counts all HTTP attempts including retries, and safe consent revocation/data wipe discards stale in-flight responses via wipeGeneration",
+    "Context Menu fallback and Popup Manual Input failsafe (with session draft recovery) work end-to-end when ZaloDomAdapter fails, and local history/watched chats/credentials deletion works cleanly"
   ],
-  "nextEligibleFeatureId": "zalo-dom-observer",
+  "nextEligibleFeatureId": "extension-runtime",
   "blockedFeatures": [
-    {
-      "featureId": "extension-runtime",
-      "unresolvedDependencies": [
-        "zalo-dom-observer"
-      ]
-    },
     {
       "featureId": "e2e-hardening",
       "unresolvedDependencies": [

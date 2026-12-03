@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0.0",
-  "updatedAt": "2026-12-03T19:15:15.084Z",
+  "updatedAt": "2026-12-03T20:05:25.826Z",
   "activeRun": null,
   "completedRuns": [
     {
@@ -85,6 +85,23 @@
         "iteration": 2,
         "snapshotHash": "sha256:ff8e207b53029eb22c8f9332c5afd85e58419aee7d35c895a26548b7263e8b41",
         "timestamp": "2026-12-03T19:15:15.084Z",
+        "note": "quality gate authorized PASS"
+      }
+    },
+    {
+      "runId": "run-20261203191752-23b5565b",
+      "featureId": "zalo-dom-observer",
+      "outcome": "pass",
+      "iterations": 2,
+      "finishedAt": "2026-12-03T20:05:25.826Z",
+      "verdictKey": "run-20261203191752-23b5565b:zalo-dom-observer-iter-2:evaluations/evaluation-record-zalo-dom-observer-iter-2.json",
+      "postGateCheckpoint": {
+        "checkpointId": "chk-20261203200525-f39fdb89",
+        "stage": "post_gate",
+        "phase": "completed",
+        "iteration": 2,
+        "snapshotHash": "sha256:4ff450c1bd05e8e8a3733529292f46a4a1d2b3b1bc581548765dc695f05dab9f",
+        "timestamp": "2026-12-03T20:05:25.826Z",
         "note": "quality gate authorized PASS"
       }
     }

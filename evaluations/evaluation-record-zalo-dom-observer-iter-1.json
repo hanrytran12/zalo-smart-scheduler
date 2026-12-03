@@ -1,0 +1,125 @@
+{
+  "schemaVersion": "2.0.0",
+  "featureId": "zalo-dom-observer",
+  "runId": "run-20261203191752-23b5565b",
+  "iteration": 1,
+  "iterationId": "zalo-dom-observer-iter-1",
+  "evaluatedAt": "2026-12-03T19:40:15.828Z",
+  "evaluatedBy": "evaluator",
+  "verdict": "FAIL",
+  "snapshotHash": "sha256:f53ffe73a7b02dc1ec614d7d9346a36c219b8741994af2bec4e0a0bc6f06c55a",
+  "gitHead": "cd10850f8d6ab5d9fcd620ad935b1ed4d015ec88",
+  "reportPath": "evaluations/evaluation-report-zalo-dom-observer-iter-1.md",
+  "evidenceQuality": "SPECIFIC",
+  "rubricScores": {
+    "buildCompile": 5,
+    "harnessCompleteness": 5,
+    "documentationQuality": 4,
+    "stateManagement": 3,
+    "verificationMechanisms": 2,
+    "scopeControl": 5,
+    "sessionLifecycle": 5,
+    "makerCheckerLoop": 5,
+    "evidenceQuality": 3
+  },
+  "commands": [
+    {
+      "command": "npx harness snapshot --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Verified snapshotHash sha256:f53ffe73a7b02dc1ec614d7d9346a36c219b8741994af2bec4e0a0bc6f06c55a (178 files, gitHead cd10850f8d6ab5d9fcd620ad935b1ed4d015ec88), invariant pre/post build."
+    },
+    {
+      "command": "npx harness verify --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "valid: true, issues: [], activeFeatureId: zalo-dom-observer, activePhase: awaiting_review."
+    },
+    {
+      "command": "npx harness scope-check --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "inScope: true, violations: [], approvedExpansions: [] across 17 checked files."
+    },
+    {
+      "command": "npm run check",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "tsc --noEmit exited 0 with 0 errors under strict ESM TypeScript config."
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "vite build (v8.4.1) exited 0 with 0 warnings (177ms); deterministic classic IIFE dist/content/content-entry.js is 130,647 bytes (vs. 130,350 claimed), passes new vm.Script() classic parse, has 0 ES import/export, 0 Node globals, 0 chrome.storage, and 0 innerHTML."
+    },
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "vitest run (v5.1.2) exited 0; 18 test files passed, 74 passed / 0 failed / 0 skipped; verbose run reproduced all 6/6 new test names in evaluation-request.md verbatim."
+    },
+    {
+      "command": "bash init.sh",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 27 | Failed: 0 | Skipped: 1 (optional lint) | N/A: 0."
+    },
+    {
+      "command": "bash tools/audit-harness.sh .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 35 | Failed: 0 (all 6 subsystems verified)."
+    },
+    {
+      "command": "bash tools/ci-verify.sh --static .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 12 | Failed: 0 (100755 executable bits, bash -n, pure LF endings, workflow YAML hygiene)."
+    },
+    {
+      "command": "bash tools/ci-verify.sh --state .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 2 | Failed: 0 (audit-harness.sh and harness verify)."
+    },
+    {
+      "command": "npx harness bootstrap --verify-only --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "ok: true, pass: 27, fail: 0, skip: 1, na: 0."
+    }
+  ],
+  "automaticFailReasons": [
+    "Rubric Auto-FAIL #3 (factual evidence discrepancy, Evidence Quality 3 < 4): evaluation-request.md and feature_list.json report dist/content/content-entry.js as 130,350 bytes, whereas independent deterministic npm run build produces 130,647 bytes.",
+    "Rubric Auto-FAIL #5 (fail-open security/validation bypass): content-entry.ts:59 accepts chrome.runtime.onMessage push payloads when sender.id === undefined (and does not check sender.tab === undefined), and content-entry.ts:22 throws uncaught TypeError on item: null.",
+    "Rubric Auto-FAIL #7 (secret leakage & Shadow DOM tampering): dom-selectors.ts:116 truncates raw DOM message text at 1,500 chars before mandatory redaction, leaking partial 16-digit card ('12345678') and OTP ('987') prefixes across the boundary; suggestion-card.ts:58 uses open Shadow DOM allowing host-page JS to tamper draft inputs via untrusted input events before a trusted Save click."
+  ],
+  "issues": {
+    "blocking": [
+      "B1 (src/content/dom-selectors.ts:116): extractMessageFromElement() slices raw DOM text to MAX_CONTEXT_CHARS (1,500) before mandatory redaction runs, leaking partial 16-digit card ('12345678') and OTP ('987') prefixes when secrets straddle the 1,500-char boundary (0 redactions vs. 1 redaction on unsliced input).",
+      "B2 (src/content/content-entry.ts:15-36,58-60): onMessage listener fails open when sender.id === undefined (mounting a spoofed card in built IIFE) and ignores sender.tab !== undefined; isContentPushMessage() throws uncaught TypeError on { type: 'PUSH_SUGGESTION', item: null } and skips runtime validation of chatId/confidence/errorMessage/fallbackTemplateUrl/htmlLink.",
+      "B3 (src/content/zalo-dom-adapter.ts:127-142,166-196): 2-tick SPA chat switch (data-chat-id changes before listEl replaceChildren/swap) emits Chat B's historical messages as live suggestions (emittedCount: 2), and empty-chat initial hydration with 1 historical message emits despite awaitingEmptyChatHydration=true (AC-04, AC-07).",
+      "B4 (src/content/suggestion-card.ts:58,98-101,153-158; src/content/card-dom.ts:36-38): attachShadow({ mode: 'open' }) + untrusted input handlers allow host-page scripts to tamper draft fields via host.shadowRoot before a trusted Save click; ambiguous drafts with non-null startISO/endISO and missingFields: ['amPm'] render with Save enabled immediately without user resolution (AC-13, AC-19).",
+      "B5 (src/content/content-controller.ts:95-101,137-146; evaluation-request.md:13; feature_list.json:146): ContentRuntimeController.stop() does not guard against in-flight EXTRACT_AUTOMATIC resolution, resurrecting and re-mounting #zss-floating-host after stop(); handleNewMessageWindow() does not verify response.data.chatId matches evt.chatId or validate response.data.draft via EventDraftSchema; submitted bundle size (130,350 bytes) disagrees with deterministic build output (130,647 bytes)."
+    ],
+    "nonBlocking": [
+      "NB1 (src/content/zalo-dom-adapter.ts:186-188): seenElements.add(el) runs before the extracted === null check, permanently dropping 2-phase empty-skeleton messages whose text arrives in a subsequent mutation.",
+      "NB2 (src/content/zalo-dom-adapter.ts:162-163): Bottom-proximity check runs after a tall (>80px) live message increases scrollHeight before Zalo auto-scrolls, falsely suppressing and dropping the live message.",
+      "NB3 (src/content/zalo-dom-adapter.ts:171-176): Marking any childList addition with m.nextSibling !== null as a prepend will suppress live messages whenever a trailing non-message sibling (e.g., typing indicator or scroll sentinel) sits at the bottom of the list.",
+      "NB4 (src/content/zalo-dom-adapter.ts:115-125): Baseline messages are not seeded into SingleChatWindowBuffer, so the first follow-up time/reschedule reply after opening or switching chats loses prior scheduling context.",
+      "NB5 (src/content/content-controller.ts:173; src/content/suggestion-queue.ts:110; src/content/zalo-dom-adapter.ts): Skip card.render() in handleSave when queue.update() returns false to preserve input focus; avoid overwriting 'saving' items on equal draftRevision in enqueue; keep zalo-dom-adapter.ts (currently 198 lines) strictly < 200 lines in Iteration 2."
+    ]
+  }
+}

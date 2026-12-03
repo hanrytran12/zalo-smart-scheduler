@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv, type Plugin } from "vite";
+import { build, defineConfig, loadEnv, type Plugin } from "vite";
 import { buildExtensionManifest } from "./src/manifest-config.js";
 
 function createManifestEmitPlugin(mode: string): Plugin {
@@ -23,9 +23,32 @@ function createManifestEmitPlugin(mode: string): Plugin {
   };
 }
 
+function createContentScriptIifeBuildPlugin(): Plugin {
+  return {
+    name: "zss-build-content-script-iife",
+    async closeBundle() {
+      await build({
+        configFile: false,
+        logLevel: "warn",
+        build: {
+          outDir: "dist",
+          emptyOutDir: false,
+          sourcemap: false,
+          lib: {
+            entry: resolve(import.meta.dirname, "src/content/content-entry.ts"),
+            formats: ["iife"],
+            name: "ZssContentEntry",
+            fileName: () => "content/content-entry.js"
+          }
+        }
+      });
+    }
+  };
+}
+
 // Vite requires a default export for config module loading.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), createManifestEmitPlugin(mode)],
+  plugins: [react(), createManifestEmitPlugin(mode), createContentScriptIifeBuildPlugin()],
   build: {
     outDir: "dist",
     emptyOutDir: true,
@@ -36,13 +59,12 @@ export default defineConfig(({ mode }) => ({
           import.meta.dirname,
           "src/background/service-worker.ts"
         ),
-        "content/content-entry": resolve(import.meta.dirname, "src/content/content-entry.ts"),
         popup: resolve(import.meta.dirname, "src/ui/popup/index.html"),
         options: resolve(import.meta.dirname, "src/ui/options/index.html")
       },
       output: {
         entryFileNames: (chunk) => {
-          if (chunk.name === "background/service-worker" || chunk.name === "content/content-entry") {
+          if (chunk.name === "background/service-worker") {
             return `${chunk.name}.js`;
           }
           return "assets/[name]-[hash].js";

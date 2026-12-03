@@ -141,13 +141,17 @@
         "Switching chats during extraction prevents stale suggestions from rendering in the newly active chat",
         "Shadow DOM card disables Save until incomplete ambiguous draft fields are completed, checks event.isTrusted, supports <= 5 queued suggestions (1/N), and renders strictly without innerHTML"
       ],
-      "status": "pending",
-      "evidencePath": null,
-      "evidence": null,
-      "testedAt": null,
-      "verifiedBy": null,
-      "verifiedAt": null,
-      "loopIterations": 0
+      "status": "pass",
+      "evidencePath": "evaluations/evaluation-report-zalo-dom-observer-iter-2.md",
+      "evidence": "Resolved all 5 Iter-1 blocking issues (B1-B5) and NB1-NB5 across src/content/{dom-selectors.ts,zalo-dom-adapter.ts,suggestion-queue.ts,card-dom.ts,suggestion-card.ts,content-controller.ts,content-entry.ts} (all <=192 lines, pure LF, strict TS, 0 any, named exports only, zero chrome.storage, zero innerHTML/outerHTML/insertAdjacentHTML): B1 runs mandatory redactSensitiveText() BEFORE 1,500-char safeSliceUtf16() in extractMessageFromElement() preventing boundary card/OTP leaks; B2 adds strict Zod ContentPushMessageSchema (parseContentPushMessage handles item:null without throwing) and fail-closed isAuthorizedExtensionSender(sender, runtimeId) requiring sender.id === runtimeId && sender.tab === undefined; B3 detects list-node swap / detached lastKnownBottomEl full-replacement (2-tick SPA chat switch) and 1-message empty-chat historical timestamp hydration (plus NB1-NB4: seenElements after non-empty extract, wasNearBottom+offsetHeight for tall messages, seen-sibling prepend check, and baseline SingleChatWindowBuffer seeding); B4 switches host.attachShadow({ mode: 'closed' }) blocking host-page shadowRoot traversal and keeps Save disabled on ambiguous missingFields (including ['amPm']) until resolved via trusted confirm-ambiguity or time edit; B5 adds running/lifecycleEpoch stop() guard preventing post-stop resurrection, validates response.data.chatId & EventDraftSchema, guards saving items on equal-revision enqueue (NB5), and verifies deterministic dist/content/content-entry.js classic IIFE output (133320 disk bytes across 2 builds, 0 warnings, zero ES import/export). Verified 19 test files / 79 passed / 0 failed (11 tests across tests/zalo-dom-observer-{adapter,card,hardening}.test.ts); npm run check (exit 0), npm run build (exit 0, 0 warnings), npm test (79/79), bash init.sh (27/0), bash tools/audit-harness.sh . (35/0), bash tools/ci-verify.sh --static . (12/0), npx harness scope-check --json (inScope: true, 0 violations), snapshotHash sha256:4ff450c1bd05e8e8a3733529292f46a4a1d2b3b1bc581548765dc695f05dab9f (179 files, gitHead cd10850f8d6ab5d9fcd620ad935b1ed4d015ec88), over200=0, crTotal=0.",
+      "testedAt": "2026-12-03T19:56:11.307Z",
+      "verifiedBy": "evaluator",
+      "verifiedAt": "2026-12-03T20:04:19.632Z",
+      "loopIterations": 2,
+      "lastRunId": "run-20261203191752-23b5565b",
+      "snapshotHash": "sha256:4ff450c1bd05e8e8a3733529292f46a4a1d2b3b1bc581548765dc695f05dab9f",
+      "evaluationRecordPath": "evaluations/evaluation-record-zalo-dom-observer-iter-2.json",
+      "evaluatorNotes": "Independent PASS (iter 2, avg 4.89/5, min 4 on verificationMechanisms, evidence 5/SPECIFIC, 0 blocking issues): all 11 mandatory checks (exit 0), 79/79 deterministic offline tests (11/11 verbatim zalo-dom-observer tests), exact 133,320-byte deterministic classic IIFE dist/content/content-entry.js (0 ES import/export, 0 Node globals, 0 chrome.storage, 0 innerHTML/eval), strict hygiene across 93 repo files (over200=0, cr=0, 0 any, named exports only in src/, 0 cycles, 100755 .sh), and 7 isolated adversarial probe groups (including built-IIFE execution) verified full resolution of Iter-1 B1-B5 and NB1-NB5 while preserving immutable Iter-1 artifacts intact. Non-blocking notes (NB1-NB3) documented in evaluations/evaluation-report-zalo-dom-observer-iter-2.md."
     },
     {
       "id": "extension-runtime",
