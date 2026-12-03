@@ -90,13 +90,17 @@
         "Ambiguous responses preserve known partialTemporal fields and missingFields without forcing guessed timestamps",
         "Stage 2 validates temporal bounds and heuristic sourceSnippet grounding (flagging UNGROUNDED_OUTPUT without claiming factual correctness) and caps total HTTP attempts at <= 2 with 0 retries on 400/401/403/429/MAX_TOKENS"
       ],
-      "status": "pending",
-      "evidencePath": null,
-      "evidence": null,
-      "testedAt": null,
-      "verifiedBy": null,
-      "verifiedAt": null,
-      "loopIterations": 0
+      "status": "pass",
+      "evidencePath": "evaluations/evaluation-report-gemini-extractor-iter-1.md",
+      "evidence": "Implemented src/llm/{extractor-port.ts,prompt-builder.ts,grounding.ts,response-validator.ts,gemini-http.ts,gemini-extractor.ts} (<200 lines, pure LF, strict TS, 0 any, named exports only, 0 circular imports): provider-agnostic LlmExtractor port + GeminiExtractor calling assertAllowedGeminiEndpoint with x-goog-api-key header only (zero query keys) and closed GEMINI_RESPONSE_JSON_SCHEMA; XML-escaped <untrusted_chat_messages> prompt builder (EXTRACTOR_PROMPT_ID@1.0.0) and bounded repair prompt; Stage 2 pipeline checking finishReason before JSON parsing, validating ExtractionOutputSchema -> normalizeExtractionToDraft (configurable defaultDurationMinutes when found endISO is null; preserving partialTemporal and missingFields on ambiguous drafts), enforcing [refYear-1..refYear+5] temporal bounds, and heuristic multiset token grounding (computeSourceGroundingScore >= 0.7 -> UNGROUNDED_OUTPUT, documented as heuristic friction check, not factual guarantee); non-additive <= 2 HTTP attempt cap (10s per-attempt timeout, 18s wall-clock cap), all-attempt rateLimiter accounting including retries, 0 retries on 400/401/403/429/MAX_TOKENS/SAFETY/blockReason/caller-abort/invalid-model, and testConnection(). Verified 13 test files / 56 passed / 0 failed (7 new tests across tests/gemini-extractor-{validation,client}.test.ts); npm run check (exit 0), npm run build (exit 0, 0 warnings), npm test (exit 0, 56/56), bash init.sh (27/0), bash tools/audit-harness.sh . (35/0), bash tools/ci-verify.sh --static . (12/0), npx harness scope-check --json (inScope: true, 0 violations), npx harness verify --json (valid: true), over200=0, crTotal=0.",
+      "testedAt": "2026-12-03T18:04:24.111Z",
+      "verifiedBy": "evaluator",
+      "verifiedAt": "2026-12-03T18:25:04.097Z",
+      "loopIterations": 1,
+      "lastRunId": "run-20261203175357-142668ce",
+      "snapshotHash": "sha256:d5bc96525570fc7cb650bbdcd3134d64383637b66e48807af91cf374219fb9a8",
+      "evaluationRecordPath": "evaluations/evaluation-record-gemini-extractor-iter-1.json",
+      "evaluatorNotes": "Independent PASS (iter 1, avg 4.89/5, min 4 on verificationMechanisms, evidence 5/SPECIFIC, 0 blocking issues): independently verified exact snapshot/git binding, all 11 mandatory checks (exit 0), 56/56 deterministic offline tests (7/7 new verbatim test names), strict TS hygiene (over200=0, cr=0, 0 any, 0 cycles), and 9 compiled adversarial probes (XML delimiter escape, x-goog-api-key header only, malicious model & invalid input rejection with 0 HTTP/rate-limit calls, non-additive <=2 retry cap, 0 retries on 4xx/429/MAX_TOKENS/SAFETY/blockReason/abort, wall-clock & backoff-abort bounds, partialTemporal preservation, year/duration bounds, Vietnamese multiset grounding, testConnection). Non-blocking notes (NB1-NB4) recorded in evaluations/evaluation-report-gemini-extractor-iter-1.md."
     },
     {
       "id": "calendar-client",

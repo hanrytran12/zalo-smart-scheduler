@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0.0",
-  "updatedAt": "2026-12-03T17:50:41.570Z",
+  "updatedAt": "2026-12-03T18:26:23.028Z",
   "activeRun": null,
   "completedRuns": [
     {
@@ -51,6 +51,23 @@
         "iteration": 5,
         "snapshotHash": "sha256:bdbed9d04416c2097346c7fa6ea2dcd94213c577a043d8dd60cd96ca36de3017",
         "timestamp": "2026-12-03T17:50:41.570Z",
+        "note": "quality gate authorized PASS"
+      }
+    },
+    {
+      "runId": "run-20261203175357-142668ce",
+      "featureId": "gemini-extractor",
+      "outcome": "pass",
+      "iterations": 1,
+      "finishedAt": "2026-12-03T18:26:23.028Z",
+      "verdictKey": "run-20261203175357-142668ce:gemini-extractor-iter-1:evaluations/evaluation-record-gemini-extractor-iter-1.json",
+      "postGateCheckpoint": {
+        "checkpointId": "chk-20261203182623-7b13144b",
+        "stage": "post_gate",
+        "phase": "completed",
+        "iteration": 1,
+        "snapshotHash": "sha256:d5bc96525570fc7cb650bbdcd3134d64383637b66e48807af91cf374219fb9a8",
+        "timestamp": "2026-12-03T18:26:23.028Z",
         "note": "quality gate authorized PASS"
       }
     }

@@ -1,20 +1,19 @@
 {
   "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-03T17:52:46.021Z",
+  "generatedAt": "2026-12-03T18:28:33.185Z",
   "activeRun": null,
-  "activeFeatureId": "gemini-extractor",
+  "activeFeatureId": "calendar-client",
   "activePlanPath": null,
   "acceptanceCriteria": [
-    "Relative Vietnamese date/time and multi-message rescheduling payloads normalize cleanly and apply configurable defaultDurationMinutes when found endISO is null",
-    "Ambiguous responses preserve known partialTemporal fields and missingFields without forcing guessed timestamps",
-    "Stage 2 validates temporal bounds and heuristic sourceSnippet grounding (flagging UNGROUNDED_OUTPUT without claiming factual correctness) and caps total HTTP attempts at <= 2 with 0 retries on 400/401/403/429/MAX_TOKENS"
+    "Concurrent writes and double-clicks coalesce via locks and deterministic canonical-UTC base32hex ID with persist-before-call saving ledger",
+    "Lost response after Calendar success and SW restart during write reconcile via GET /events/{id} and 409 verification (active match -> Saved; cancelled/mismatch -> fail-closed)",
+    "Disconnect or account switch immediately halts prior-account reconciliation, timezone-equivalent timestamps generate identical Event IDs, and OAuth failure degrades cleanly to valid UTC Template URL"
   ],
-  "nextEligibleFeatureId": "gemini-extractor",
+  "nextEligibleFeatureId": "calendar-client",
   "blockedFeatures": [
     {
       "featureId": "extension-runtime",
       "unresolvedDependencies": [
-        "gemini-extractor",
         "calendar-client",
         "zalo-dom-observer"
       ]
