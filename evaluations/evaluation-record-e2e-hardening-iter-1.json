@@ -1,0 +1,128 @@
+{
+  "schemaVersion": "2.0.0",
+  "featureId": "e2e-hardening",
+  "runId": "run-20261203214248-843f01de",
+  "iteration": 1,
+  "iterationId": "e2e-hardening-iter-1",
+  "evaluatedAt": "2026-12-03T22:06:57.023Z",
+  "evaluatedBy": "evaluator",
+  "verdict": "FAIL",
+  "snapshotHash": "sha256:355174bc87510aaf59b40649526b6faf0adc81c6a4b0e5cef10c048fe30a7d96",
+  "gitHead": "87649cc8283fa93cf6550f11635b3869379ac024",
+  "reportPath": "evaluations/evaluation-report-e2e-hardening-iter-1.md",
+  "evidenceQuality": "SPECIFIC",
+  "rubricScores": {
+    "buildCompile": 5,
+    "harnessCompleteness": 5,
+    "documentationQuality": 2,
+    "stateManagement": 5,
+    "verificationMechanisms": 3,
+    "scopeControl": 5,
+    "sessionLifecycle": 5,
+    "makerCheckerLoop": 5,
+    "evidenceQuality": 4
+  },
+  "commands": [
+    {
+      "command": "git rev-parse HEAD",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "87649cc8283fa93cf6550f11635b3869379ac024"
+    },
+    {
+      "command": "npx harness snapshot --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "sha256:355174bc87510aaf59b40649526b6faf0adc81c6a4b0e5cef10c048fe30a7d96, 203 files, invariant pre/post 2x npm run build"
+    },
+    {
+      "command": "npx harness scope-check --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "inScope=true, 19 checked files, violations=[]"
+    },
+    {
+      "command": "npx harness verify --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "valid=true, issues=[], activeFeatureId=e2e-hardening, activePhase=awaiting_review"
+    },
+    {
+      "command": "npm run check",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "tsc --noEmit exited 0 with 0 errors"
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "2 consecutive vite builds (157 modules, 0 warnings) emitted identical SHA-256 across all 9 dist files (content-entry.js 133752B, service-worker.js 83319B, manifest.json 1272B)"
+    },
+    {
+      "command": "npx vitest run --reporter=verbose",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "28 test files, 102/102 tests passed (0 failed, 0 skipped)"
+    },
+    {
+      "command": "bash init.sh",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 27 | Failed: 0 | Skipped: 1 (optional lint) | N/A: 0"
+    },
+    {
+      "command": "bash tools/audit-harness.sh .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 35 | Failed: 0 (all 6 subsystems verified)"
+    },
+    {
+      "command": "bash tools/ci-verify.sh --static .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 12 | Failed: 0"
+    },
+    {
+      "command": "bash tools/ci-verify.sh --state .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 2 | Failed: 0"
+    },
+    {
+      "command": "npx harness bootstrap --verify-only --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "ok=true, pass=27, fail=0, skip=1, na=0"
+    },
+    {
+      "command": "node --import tsx src/eval/live-eval-cli.ts",
+      "exitCode": 1,
+      "status": "FAIL",
+      "mandatory": false,
+      "summary": "Documented CLI command in README.md:27 fails with ERR_MODULE_NOT_FOUND (Cannot find package 'tsx'); node --experimental-strip-types also fails on relative .js ESM specifiers"
+    }
+  ],
+  "automaticFailReasons": [],
+  "issues": {
+    "blocking": [
+      "B1. README.md:27 documents `GEMINI_API_KEY=\"your-key\" node --import tsx src/eval/live-eval-cli.ts`, which immediately fails with `ERR_MODULE_NOT_FOUND: Cannot find package 'tsx'` because `tsx` is not declared in package.json (`node --experimental-strip-types` also fails on `../llm/gemini-extractor.js` due to tsconfig.json `noEmit: true` and `.js` ESM specifiers). Provide a working dependency-complete CLI execution path using declared repo tooling (keeping Chrome MV3 unpacked `dist/` clean of eval CLI artifacts; use `harness scope-approve` if modifying files outside plans/e2e-hardening.md), update README.md:27, and add a real subprocess CLI test in tests/e2e-hardening-golden-eval.test.ts verifying empty GEMINI_API_KEY outputs NOT_RUN_MISSING_KEY JSON with exit 0.",
+      "B2. tests/e2e-hardening-integration.test.ts omits cross-module flows explicitly specified in plans/e2e-hardening.md AC 1: OptionsApp is not imported or wired end-to-end into the shared store/orchestrator, scroll-up historical suppression is not exercised (`scrollHeight === clientHeight === 500` with 0 scroll events), Test 1 bypasses the Shadow DOM card UI by calling orchestrator.handleMessage directly instead of SuggestionCardController.handleUserAction(\"save\", { isTrusted: true }), setupE2eEnv() bypasses parseContentPushMessage (src/content/content-entry.ts:54), and buildZaloDomFixture sets `data-testid=\"chat-title\"` instead of `DEFAULT_ZALO_SELECTORS`'s `data-testid=\"chat-header-title\"`. Expand tests/e2e-hardening-integration.test.ts (< 200 lines, pure LF) to cover these cross-module seams."
+    ],
+    "nonBlocking": [
+      "NB1. tests/e2e-hardening-security-audit.test.ts:112 resolves only `.js` -> `.ts`, causing imports into `.tsx` UI modules to miss `graph.has(nxt)` (and skips side-effect imports without `from`). Independent traversal resolving `.ts` and `.tsx` confirmed 0 actual cycles across all 58 src/ modules; update the test's cycle resolver to handle `.tsx` targets."
+    ]
+  }
+}

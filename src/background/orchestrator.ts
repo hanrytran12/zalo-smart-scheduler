@@ -124,7 +124,7 @@ export class ServiceWorkerOrchestrator {
       if (!req.enabled) this.extraction.abortAutomaticFlights(req.chatId);
       const res = await this.store.toggleWatchedChatAtomic(req.chatId, req.label, req.enabled);
       if (!res.ok) return { ok: false, error: { code: "CONSENT_REQUIRED", message: "Consent required before opting in a chat", retryable: false } };
-      if (!req.enabled) await this.tabMessenger?.broadcastToZaloTabs({ type: "CLEAR_SUGGESTIONS" });
+      if (!req.enabled) await this.tabMessenger?.broadcastToZaloTabs({ type: "CLEAR_SUGGESTIONS", chatId: req.chatId });
       return { ok: true, data: { chatId: req.chatId, enabled: req.enabled } };
     } catch (err) { return this.toStorageError(err); }
   }

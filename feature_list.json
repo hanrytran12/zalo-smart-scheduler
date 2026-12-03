@@ -194,13 +194,17 @@
         "MV3 security audit asserts least-privilege manifest, CSP, TRUSTED_CONTEXTS isolation, and zero bundled secrets",
         "Synthetic 30-50 case Vietnamese golden suite runs deterministically offline and real Chrome MV3 unpacked verification results are documented honestly"
       ],
-      "status": "pending",
-      "evidencePath": null,
-      "evidence": null,
-      "testedAt": null,
-      "verifiedBy": null,
-      "verifiedAt": null,
-      "loopIterations": 0
+      "status": "pass",
+      "evidencePath": "evaluations/evaluation-report-e2e-hardening-iter-2.md",
+      "evidence": "Iteration 2 resolved Iter-1 blocking issues B1-B2 and non-blocking note NB1 strictly within plans/e2e-hardening.md scope: (B1) exported runLiveEvalCli() in src/eval/live-eval-cli.ts, updated README.md to the dependency-complete Vite SSR Node CLI invocation (zero tsx dependency, zero temp or dist/ pollution), and added real subprocess test `executes the documented README CLI command in a subprocess and prints NOT_RUN_MISSING_KEY JSON cleanly` in tests/e2e-hardening-golden-eval.test.ts verifying exit 0 + NOT_RUN_MISSING_KEY JSON on empty GEMINI_API_KEY; (B2) upgraded tests/e2e-hardening-integration.test.ts (183 lines) to wire OptionsApp BYOK settings persistence via TRUSTED_CONTEXTS barrier & L2 lock into shared SW orchestrator + TEST_GEMINI_CONNECTION, fixed selector data-testid=\"chat-header-title\" matching DEFAULT_ZALO_SELECTORS, exercised scrollable message-list scroll-up historical prepend suppression (`0` Gemini calls), routed push broadcasts through parseContentPushMessage (src/content/content-entry.ts), and triggered calendar save through closed Shadow DOM SuggestionCardController.handleUserAction(\"save\", { isTrusted: true }) after forged isTrusted=false & cross-tab rejections; (NB1) updated tests/e2e-hardening-security-audit.test.ts to resolve both .ts/.tsx/.mts modules and side-effect imports in cycle traversal. Verified: tsc --noEmit (exit 0), 2x vite build (0 warnings, deterministic dist/content/content-entry.js 133,752 B & dist/background/service-worker.js 83,319 B), npx vitest run --reporter=verbose (28 files, 103/103 passed, 0 failed, 0 skipped), bash init.sh (27/0), bash tools/audit-harness.sh . (35/0), bash tools/ci-verify.sh --static . (12/0), bash tools/ci-verify.sh --state . (2/0), npx harness scope-check --json (violations: []), npx harness verify --json (valid: true), pure LF, all files < 200 lines. Explicitly NOT_RUN offline: real Chrome MV3 unpacked loading and live Gemini/Google Calendar API calls (manual checklist in README.md).",
+      "testedAt": "2026-12-03T22:17:29.082Z",
+      "verifiedBy": "evaluator",
+      "verifiedAt": "2026-12-03T22:22:40.152Z",
+      "loopIterations": 2,
+      "lastRunId": "run-20261203214248-843f01de",
+      "snapshotHash": "sha256:b1eb06fc2e1d5d7170c678d02ce397e16325703941e861c9fdd7c22c92ceca1e",
+      "evaluationRecordPath": "evaluations/evaluation-record-e2e-hardening-iter-2.json",
+      "evaluatorNotes": "Independent PASS (iter 2, avg 4.89/5, min 4 on verificationMechanisms, evidence 5/SPECIFIC, 0 blocking issues, 1 non-blocking NB1): verified exact snapshot/git binding, all 12 mandatory checks (exit 0), 2x deterministic vite build (0 warnings, IDENTICAL=True across all 9 dist files, 0 eval CLI artifacts in dist/), 103/103 offline tests across 28 files, direct PowerShell & Git Bash execution of README.md:27 live-eval CLI (exit 0, NOT_RUN_MISSING_KEY), full OptionsApp/PopupApp/DOM/scroll/closed-Shadow-DOM/parseContentPushMessage integration, N1 scoped CLEAR_SUGGESTIONS across compiled SW+IIFE bundles, 40-case synthetic golden eval, and clean repo hygiene (0 any in src/, 0 default exports, 0 cycles across .ts/.tsx/.mts, <200 lines, pure LF). Real Chrome MV3 unpacked loading and live Gemini/Google Calendar API calls remain honestly marked NOT_RUN offline. See evaluations/evaluation-report-e2e-hardening-iter-2.md."
     }
   ]
 }

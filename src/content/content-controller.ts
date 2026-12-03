@@ -27,6 +27,7 @@ export interface ContentCalendarSaveReply {
 export interface ContentPushMessage {
   readonly type: "PUSH_SUGGESTION" | "CLEAR_SUGGESTIONS";
   readonly item?: QueuedSuggestionItem;
+  readonly chatId?: string;
 }
 
 export interface ContentRuntimeMessenger {
@@ -112,7 +113,11 @@ export class ContentRuntimeController {
   private handlePushMessage(msg: ContentPushMessage): void {
     if (!this.running) return;
     if (msg.type === "CLEAR_SUGGESTIONS") {
-      this.queue.clearAll();
+      if (msg.chatId !== undefined) {
+        this.queue.clearMatching((item) => item.origin === "automatic" && item.chatId === msg.chatId && item.status !== "saved" && item.status !== "saving");
+      } else {
+        this.queue.clearAll();
+      }
       this.card.render();
       return;
     }

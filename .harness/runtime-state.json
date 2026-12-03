@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0.0",
-  "updatedAt": "2026-12-03T21:40:25.286Z",
+  "updatedAt": "2026-12-03T22:23:34.897Z",
   "activeRun": null,
   "completedRuns": [
     {
@@ -119,6 +119,23 @@
         "iteration": 3,
         "snapshotHash": "sha256:c8957da258d1763bb0ecf97c78505d6db7d295ec37fbdfed81230ccfea80e844",
         "timestamp": "2026-12-03T21:40:25.286Z",
+        "note": "quality gate authorized PASS"
+      }
+    },
+    {
+      "runId": "run-20261203214248-843f01de",
+      "featureId": "e2e-hardening",
+      "outcome": "pass",
+      "iterations": 2,
+      "finishedAt": "2026-12-03T22:23:34.897Z",
+      "verdictKey": "run-20261203214248-843f01de:e2e-hardening-iter-2:evaluations/evaluation-record-e2e-hardening-iter-2.json",
+      "postGateCheckpoint": {
+        "checkpointId": "chk-20261203222335-f9b22a56",
+        "stage": "post_gate",
+        "phase": "completed",
+        "iteration": 2,
+        "snapshotHash": "sha256:b1eb06fc2e1d5d7170c678d02ce397e16325703941e861c9fdd7c22c92ceca1e",
+        "timestamp": "2026-12-03T22:23:34.897Z",
         "note": "quality gate authorized PASS"
       }
     }

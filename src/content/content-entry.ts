@@ -22,7 +22,7 @@ const QueuedSuggestionItemSchema = z
   .strict();
 
 const ContentPushMessageSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("CLEAR_SUGGESTIONS") }).strict(),
+  z.object({ type: z.literal("CLEAR_SUGGESTIONS"), chatId: z.string().trim().min(1).max(128).optional() }).strict(),
   z.object({ type: z.literal("PUSH_SUGGESTION"), item: QueuedSuggestionItemSchema }).strict()
 ]);
 

@@ -1,15 +1,11 @@
 {
   "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-03T21:41:59.390Z",
+  "generatedAt": "2026-12-03T22:26:00.806Z",
   "activeRun": null,
-  "activeFeatureId": "e2e-hardening",
+  "activeFeatureId": null,
   "activePlanPath": null,
-  "acceptanceCriteria": [
-    "End-to-end offline fixture integration suite verifies automatic, context_menu, and manual_input flows including failure and recovery paths",
-    "MV3 security audit asserts least-privilege manifest, CSP, TRUSTED_CONTEXTS isolation, and zero bundled secrets",
-    "Synthetic 30-50 case Vietnamese golden suite runs deterministically offline and real Chrome MV3 unpacked verification results are documented honestly"
-  ],
-  "nextEligibleFeatureId": "e2e-hardening",
+  "acceptanceCriteria": [],
+  "nextEligibleFeatureId": null,
   "blockedFeatures": [],
   "essentialFiles": [
     "AGENTS.md",

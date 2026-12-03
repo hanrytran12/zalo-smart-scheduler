@@ -158,8 +158,12 @@ export class SuggestionQueueStore {
   }
 
   clearForChatSwitch(nextChatId: string | null): number {
+    return this.clearMatching((item) => item.chatId !== null && item.chatId !== nextChatId);
+  }
+
+  clearMatching(predicate: (item: QueuedSuggestionItem) => boolean): number {
     const before = this.items.length;
-    this.items = this.items.filter((item) => item.chatId === null || item.chatId === nextChatId);
+    this.items = this.items.filter((item) => !predicate(item));
     this.activeIndex = this.items.length === 0 ? 0 : Math.min(this.activeIndex, this.items.length - 1);
     return before - this.items.length;
   }
