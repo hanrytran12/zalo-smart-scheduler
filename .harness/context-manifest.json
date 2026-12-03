@@ -1,20 +1,19 @@
 {
   "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-03T18:28:33.185Z",
+  "generatedAt": "2026-12-03T19:17:29.061Z",
   "activeRun": null,
-  "activeFeatureId": "calendar-client",
+  "activeFeatureId": "zalo-dom-observer",
   "activePlanPath": null,
   "acceptanceCriteria": [
-    "Concurrent writes and double-clicks coalesce via locks and deterministic canonical-UTC base32hex ID with persist-before-call saving ledger",
-    "Lost response after Calendar success and SW restart during write reconcile via GET /events/{id} and 409 verification (active match -> Saved; cancelled/mismatch -> fail-closed)",
-    "Disconnect or account switch immediately halts prior-account reconciliation, timezone-equivalent timestamps generate identical Event IDs, and OAuth failure degrades cleanly to valid UTC Template URL"
+    "Initial-load and scroll-up historical messages trigger 0 suggestions while newly arriving messages capture stable IDs and context",
+    "Switching chats during extraction prevents stale suggestions from rendering in the newly active chat",
+    "Shadow DOM card disables Save until incomplete ambiguous draft fields are completed, checks event.isTrusted, supports <= 5 queued suggestions (1/N), and renders strictly without innerHTML"
   ],
-  "nextEligibleFeatureId": "calendar-client",
+  "nextEligibleFeatureId": "zalo-dom-observer",
   "blockedFeatures": [
     {
       "featureId": "extension-runtime",
       "unresolvedDependencies": [
-        "calendar-client",
         "zalo-dom-observer"
       ]
     },

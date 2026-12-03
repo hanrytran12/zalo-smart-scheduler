@@ -1,0 +1,122 @@
+{
+  "schemaVersion": "2.0.0",
+  "featureId": "calendar-client",
+  "runId": "run-20261203182929-bd660d3d",
+  "iteration": 1,
+  "iterationId": "calendar-client-iter-1",
+  "evaluatedAt": "2026-12-03T18:54:00.000Z",
+  "evaluatedBy": "evaluator",
+  "verdict": "FAIL",
+  "snapshotHash": "sha256:2b87d45281978202f985d29f35489b03b954e16de914949b846b4bba813cab82",
+  "gitHead": "14c234465f8d30fad85dffdd2f26a15c30ea2489",
+  "reportPath": "evaluations/evaluation-report-calendar-client-iter-1.md",
+  "evidenceQuality": "SPECIFIC",
+  "rubricScores": {
+    "buildCompile": 5,
+    "harnessCompleteness": 5,
+    "documentationQuality": 4,
+    "stateManagement": 3,
+    "verificationMechanisms": 2,
+    "scopeControl": 5,
+    "sessionLifecycle": 4,
+    "makerCheckerLoop": 5,
+    "evidenceQuality": 4
+  },
+  "commands": [
+    {
+      "command": "npx harness snapshot --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Verified snapshotHash sha256:2b87d45281978202f985d29f35489b03b954e16de914949b846b4bba813cab82 (168 files, gitHead 14c234465f8d30fad85dffdd2f26a15c30ea2489), invariant before and after vite build."
+    },
+    {
+      "command": "npx harness verify --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "valid: true, issues: [], activeFeatureId: calendar-client, activePhase: awaiting_review."
+    },
+    {
+      "command": "npx harness scope-check --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "inScope: true, violations: [], approvedExpansions: [] across 17 checked files."
+    },
+    {
+      "command": "npm run check",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "tsc --noEmit exited 0 with 0 errors under strict ESM TypeScript config."
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "vite build (v8.4.1) exited 0 with 0 warnings (20 modules transformed, 169ms)."
+    },
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "vitest run (v5.1.2) exited 0; 15 test files passed, 64 passed / 0 failed / 0 skipped; verbose run matched all 8/8 new test names in evaluation-request.md verbatim."
+    },
+    {
+      "command": "bash init.sh",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 27 | Failed: 0 | Skipped: 1 (optional lint) | N/A: 0."
+    },
+    {
+      "command": "bash tools/audit-harness.sh .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 35 | Failed: 0 (all 6 subsystems verified)."
+    },
+    {
+      "command": "bash tools/ci-verify.sh --static .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 12 | Failed: 0 (executable scripts 100755, bash -n, pure LF endings, workflow YAML hygiene)."
+    },
+    {
+      "command": "bash tools/ci-verify.sh --state .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 2 | Failed: 0 (audit-harness.sh and harness verify)."
+    },
+    {
+      "command": "npx harness bootstrap --verify-only --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "ok: true, pass: 27, fail: 0, skip: 1, na: 0."
+    }
+  ],
+  "automaticFailReasons": [
+    "Rubric Auto-FAIL #4 (bypassed retry/timeout budget): createEventIdempotent executes 2 silent 401 token refreshes on resumedFromSaving + 404 (B3), and GoogleCalendarClient defaults to 10000ms instead of documented 8000ms Calendar timeout budget without upper clamp or Number.isFinite guard (B4)."
+  ],
+  "issues": {
+    "blocking": [
+      "B1 (src/calendar/write-ledger.ts:125-134, src/calendar/calendar-client.ts:132-135): Same-account disconnect/reconnect (new authEpochId, same verified providerAccountId) corrupts existing 'saved' ledger entries into 'abandoned_account_switch' and permanently rejects explicit user retries on previously abandoned/failed entries with ACCOUNT_SWITCHED for 30 days.",
+      "B2 (src/calendar/write-ledger.ts:176-188, src/calendar/reconciler.ts:77-81,126-130,150-152): Unguarded markEntryAbandoned() ignores wipeGeneration and existing.state, allowing mid-flight 409/reconciliation handlers after executeSafeRevokeAndWipe() to overwrite retention-protected 'unknown_external_outcome' (or 'saved') entries with evictable 'abandoned_account_switch'.",
+      "B3 (src/calendar/calendar-client.ts:155-181, src/calendar/reconciler.ts:50-107): verifyConflictOrResumedEntry() discards the refreshed OAuth token on NOT_FOUND_ON_REMOTE and does not share a single-refresh budget across resumedFromSaving GET -> POST -> 409 GET, causing 2 silent 401 token refreshes inside one createEventIdempotent() call.",
+      "B4 (src/calendar/calendar-client.ts:33,66; oauth-client.ts:32; account-resolver.ts:51; calendar-http.ts:51,120): DEFAULT_CALENDAR_TIMEOUT_MS is 10000ms instead of documented 8000ms (docs/PRODUCT.md:23, docs/RELIABILITY.md:17), overriding oauth-client/account-resolver defaults, and lacks Number.isFinite guard and <=8000ms upper clamp.",
+      "B5 (src/calendar/calendar-client.ts:76-86): connect() invokes chrome.identity.getAuthToken() and outbound Calendar GET /events?maxResults=1 before checking TrustedStorageBarrier, violating fail-closed storage isolation (docs/ARCHITECTURE.md:19)."
+    ],
+    "nonBlocking": [
+      "NB1 (evaluation-request.md): Include verbatim snapshotHash, fileCount, and gitHead in evaluation-request.md per maker-prompt.md Step 5 and checker-prompt.md Task 1.",
+      "NB2 (src/calendar/calendar-client.ts:182-184): Fresh (non-resumed) POST failures with writeOutcome='confirmed_not_created' (401/403) leave the new entry stuck in state='saving' (protected from retention eviction and polled on next SW boot).",
+      "NB3 (src/calendar/reconciler.ts:166-184, account-resolver.ts:88, calendar-http.ts:59, event-matcher.ts:60): Inspect commit.committed before incrementing readyForRetry/failedClosed; bound verifiedId.trim().length <= 128 in resolveAccountBinding; trim draft.location in insertCalendarEvent; compare fetched.status.toLowerCase() === 'cancelled'.",
+      "NB4 (src/calendar/{reconciler,calendar-client,write-ledger}.ts): All three files are 189-196 lines; preserve strict <200-line hygiene when implementing Iteration 2 fixes."
+    ]
+  }
+}

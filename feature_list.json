@@ -115,13 +115,17 @@
         "Lost response after Calendar success and SW restart during write reconcile via GET /events/{id} and 409 verification (active match -> Saved; cancelled/mismatch -> fail-closed)",
         "Disconnect or account switch immediately halts prior-account reconciliation, timezone-equivalent timestamps generate identical Event IDs, and OAuth failure degrades cleanly to valid UTC Template URL"
       ],
-      "status": "pending",
-      "evidencePath": null,
-      "evidence": null,
-      "testedAt": null,
-      "verifiedBy": null,
-      "verifiedAt": null,
-      "loopIterations": 0
+      "status": "pass",
+      "evidencePath": "evaluations/evaluation-report-calendar-client-iter-2.md",
+      "evidence": "Resolved all 5 Iter-1 blocking issues (B1-B5) plus NB1-NB4 across src/calendar/{oauth-client.ts,account-resolver.ts,event-matcher.ts,calendar-http.ts,write-ledger.ts,reconciler.ts,calendar-client.ts} (all <=187 lines, pure LF, strict TS, 0 any, named exports only, 0 circular imports): B1 introduced isSameVerifiedAccountCalendar() in write-ledger.ts/calendar-client.ts so same-account disconnect/reconnect preserves 'saved' records intact (deduplicated=true) and permits explicit user retries in a newer authEpochId (while still isolating cross-account/unverified scopes); B2 replaced unguarded markEntryAbandoned() with markSavingEntryAbandonedIfMatches() under L2->L6 checking wipeGeneration, state==='saving', and authEpochId, plus early wipeGeneration check in verifyConflictOrResumedEntry() and reconcilePendingWritesBatch() so post-wipe 'unknown_external_outcome' is never overwritten; B3 introduced shared TokenRefreshState across resumedFromSaving GET -> POST -> 409 GET (and batch reconciliation) guaranteeing <=1 silent 401 token refresh per call and immediate reuse of refreshed tokens; B4 standardized DEFAULT_CALENDAR_TIMEOUT_MS=8000 / MAX_CALENDAR_TIMEOUT_MS=8000 and NaN-safe normalizeCalendarTimeoutMs() across oauth-client, account-resolver, calendar-http, and calendar-client; B5 enforced ensureBarrierReady() at the top of connect() and disconnect() before getAuthToken() or outbound HTTP. Also resolved NB2 (removeFreshSavingEntryIfMatches on fresh 401/403 confirmed_not_created) and NB3 (commit.committed accounting, <=128-char verifiedId guard, trimmed location, case-insensitive cancelled status). Verified 16 test files / 68 passed / 0 failed (12 tests across tests/calendar-client-{auth-and-fallback,idempotency,edge-cases}.test.ts); npm run check (exit 0), npm run build (exit 0, 0 warnings), npm test (68/68), bash init.sh (27/0), bash tools/audit-harness.sh . (35/0), bash tools/ci-verify.sh --static . (12/0), npx harness scope-check --json (inScope: true, 0 violations), snapshotHash sha256:ff8e207b53029eb22c8f9332c5afd85e58419aee7d35c895a26548b7263e8b41 (169 files, gitHead 14c234465f8d30fad85dffdd2f26a15c30ea2489), over200=0, crTotal=0.",
+      "testedAt": "2026-12-03T19:04:51.469Z",
+      "verifiedBy": "evaluator",
+      "verifiedAt": "2026-12-03T19:14:00.000Z",
+      "loopIterations": 2,
+      "lastRunId": "run-20261203182929-bd660d3d",
+      "snapshotHash": "sha256:ff8e207b53029eb22c8f9332c5afd85e58419aee7d35c895a26548b7263e8b41",
+      "evaluationRecordPath": "evaluations/evaluation-record-calendar-client-iter-2.json",
+      "evaluatorNotes": "Independent PASS (iter 2, avg 4.89/5, min 4 on stateManagement, evidence 5/SPECIFIC, 0 blocking issues): all 11 mandatory checks (exit 0), 68/68 offline tests (12/12 verbatim calendar-client tests), strict static hygiene (over200=0, cr=0, 0 any, named exports only, 0 cycles), and 8/8 isolated compiled adversarial probes verified full resolution of Iter-1 B1-B5 and NB1-NB4 while preserving immutable Iter-1 evaluation artifacts intact. Non-blocking notes for extension-runtime (NB1-NB3: serialize boot reconcilePendingWrites vs concurrent user save or guard saved regression, fast-path readEntry snapshot window, and identityProbe timeout) documented in evaluations/evaluation-report-calendar-client-iter-2.md."
     },
     {
       "id": "zalo-dom-observer",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0.0",
-  "updatedAt": "2026-12-03T18:26:23.028Z",
+  "updatedAt": "2026-12-03T19:15:15.084Z",
   "activeRun": null,
   "completedRuns": [
     {
@@ -68,6 +68,23 @@
         "iteration": 1,
         "snapshotHash": "sha256:d5bc96525570fc7cb650bbdcd3134d64383637b66e48807af91cf374219fb9a8",
         "timestamp": "2026-12-03T18:26:23.028Z",
+        "note": "quality gate authorized PASS"
+      }
+    },
+    {
+      "runId": "run-20261203182929-bd660d3d",
+      "featureId": "calendar-client",
+      "outcome": "pass",
+      "iterations": 2,
+      "finishedAt": "2026-12-03T19:15:15.084Z",
+      "verdictKey": "run-20261203182929-bd660d3d:calendar-client-iter-2:evaluations/evaluation-record-calendar-client-iter-2.json",
+      "postGateCheckpoint": {
+        "checkpointId": "chk-20261203191515-d436079e",
+        "stage": "post_gate",
+        "phase": "completed",
+        "iteration": 2,
+        "snapshotHash": "sha256:ff8e207b53029eb22c8f9332c5afd85e58419aee7d35c895a26548b7263e8b41",
+        "timestamp": "2026-12-03T19:15:15.084Z",
         "note": "quality gate authorized PASS"
       }
     }
