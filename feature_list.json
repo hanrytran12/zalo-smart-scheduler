@@ -1,18 +1,174 @@
 {
   "schemaVersion": "2.0.0",
   "project": "zalo-smart-scheduler",
-  "description": "zalo-smart-scheduler feature roadmap governed by Antigravity Harness V2.",
+  "description": "zalo-smart-scheduler V1 feature roadmap (Pure MV3 Chrome Extension, BYOK Gemini API, Google Calendar) governed by Antigravity Harness V2.",
   "features": [
     {
       "id": "initial-setup",
       "name": "Initial Project Setup",
-      "description": "Configure verification scripts, product/architecture docs, and baseline checks for zalo-smart-scheduler.",
+      "description": "Configure strict TypeScript/Vite/React/Zod/Vitest MV3 toolchain, least-privilege manifest baseline, product/architecture/reliability docs, and baseline synthetic tests for zalo-smart-scheduler.",
       "priority": "P0",
       "dependencies": [],
       "acceptanceCriteria": [
         "package.json defines passing non-placeholder check and test scripts",
         "docs/PRODUCT.md and docs/ARCHITECTURE.md reflect the real application architecture and scope",
         "bash init.sh, bash tools/audit-harness.sh ., and npx harness verify --json exit 0"
+      ],
+      "status": "pass",
+      "evidencePath": "evaluations/evaluation-report-initial-setup-iter-1.md",
+      "evidence": "Configured strict TS/Vite/React/Zod/Vitest MV3 toolchain in package.json (check/build/test), tsconfig.json, vite.config.ts, vitest.config.ts, .env.example; authored Rev 3 docs/PRODUCT.md, docs/ARCHITECTURE.md, docs/RELIABILITY.md (<200 lines, pure LF); implemented baseline MV3 entry points in src/manifest-config.ts, src/background/service-worker.ts, src/content/content-entry.ts, src/ui/popup/{index.html,main.tsx}, src/ui/options/{index.html,main.tsx}; verified 8/8 synthetic offline tests in tests/initial-setup.test.ts (builds a least-privilege MV3 manifest with calendar.events.owned scope and strict CSP; includes optional Base64 public key when provided for stable local Extension ID; rejects malformed OAuth client_id and non-Base64 public keys; enforces TRUSTED_CONTEXTS storage access on boot, onInstalled, and onStartup; accepts only the exact https://chat.zalo.me origin in content script baseline; documents public build-time env vars without secrets in .env.example; keeps content script entry free of chrome.storage and innerHTML; defines an acyclic 8-feature roadmap in feature_list.json); npm run check (exit 0), npm run build (exit 0, 0 warnings), npm test (exit 0, 8/8 passed), bash init.sh (exit 0, 27 passed/0 failed), bash tools/audit-harness.sh . (exit 0, 35 passed/0 failed), bash tools/ci-verify.sh --static . (exit 0, 12 passed/0 failed), npx harness scope-check --json (inScope: true, 0 violations), npx harness verify --json (valid: true).",
+      "testedAt": "2026-12-03T13:38:05.649Z",
+      "verifiedBy": "evaluator",
+      "verifiedAt": "2026-12-03T13:44:40.648Z",
+      "loopIterations": 1,
+      "lastRunId": "run-20261203133135-0e397f75",
+      "snapshotHash": "sha256:9dbf892c43904db23294b5b3c04b2f727d8e53b7975d5cb63fe4571eff4de766",
+      "evaluationRecordPath": "evaluations/evaluation-record-initial-setup-iter-1.json",
+      "evaluatorNotes": "Independent PASS (iter 1, avg 4.89/5, min 4, evidence 5/SPECIFIC): verified binding, strict TS/Vite/Vitest build & 8/8 tests, fail-closed env validation, and harness checks with 0 blocking issues. Non-blocking notes for future features: isolate content-entry into a standalone classic/IIFE bundle in vite.config.ts once shared imports are added in zalo-dom-observer; attach catch handler to enforceTrustedStorageAccess in service-worker.ts; tighten Base64 mod-4 length & client_id prefix regex in manifest-config.ts."
+    },
+    {
+      "id": "domain-contracts",
+      "name": "Shared Schemas, Typed Messaging, Lifecycle FSM & Storage Repo",
+      "description": "Define 3 separated Zod schemas (ExtractionOutputSchema, EventDraftSchema, CompleteEventDraftSchema), typed MV3 messages, 7-state Suggestion Lifecycle FSM with explicit transition table, canonical-UTC base32hex Calendar Event ID generator, TRUSTED_CONTEXTS storage repo, deadlock-free lock ordering (L1..L7), retention policies, and privacy-safe logger.",
+      "priority": "P0",
+      "dependencies": [
+        "initial-setup"
+      ],
+      "acceptanceCriteria": [
+        "ExtractionOutputSchema, EventDraftSchema, and CompleteEventDraftSchema enforce strict validation without contradicting found default end time or losing partialTemporal fields on ambiguous drafts",
+        "7-state Suggestion Lifecycle FSM enforces valid transitions, rejects illegal transitions, and persists zero raw conversation bodies",
+        "Deterministic Calendar Event ID normalizes timestamps to canonical UTC instant and outputs lowercase base32hex matching /^[a-v0-9]{5,1024}$/",
+        "Storage repository enforces TRUSTED_CONTEXTS access level, serializes read-modify-write via ordered navigator.locks (L1..L7), and passes P0 credential-isolation and concurrency unit tests"
+      ],
+      "status": "pending",
+      "evidencePath": null,
+      "evidence": null,
+      "testedAt": null,
+      "verifiedBy": null,
+      "verifiedAt": null,
+      "loopIterations": 0
+    },
+    {
+      "id": "local-prefilter",
+      "name": "Vietnamese Pre-Filter, Mandatory Redactor & Context Window",
+      "description": "Implement deterministic Vietnamese schedule-intent pre-filter (diacritic and ASCII), always-on non-disableable OTP/credential/account redactor across all extraction sources, stable source message identity support, and single-chat sliding context window (<= 5 messages, <= 1,500 chars).",
+      "priority": "P0",
+      "dependencies": [
+        "domain-contracts"
+      ],
+      "acceptanceCriteria": [
+        "Irrelevant Vietnamese messages return shouldExtract=false with 0 LLM calls while relative date/time and rescheduling cues pass",
+        "Mandatory redactor always masks OTP codes, explicit credentials/tokens, and 9-19 digit account/card numbers on automatic, context_menu, and manual_input paths without a disable switch",
+        "Context window enforces <= 5 messages and <= 1,500 chars strictly within a single chatId with zero cross-chat mixing"
+      ],
+      "status": "pending",
+      "evidencePath": null,
+      "evidence": null,
+      "testedAt": null,
+      "verifiedBy": null,
+      "verifiedAt": null,
+      "loopIterations": 0
+    },
+    {
+      "id": "gemini-extractor",
+      "name": "Gemini Structured Output Extractor & Validation Pipeline",
+      "description": "Implement provider-agnostic LlmExtractor port and GeminiExtractor using x-goog-api-key, responseJsonSchema, finishReason checks, 5-step validation pipeline (raw -> normalize/default -> semantic & heuristic source grounding -> review -> write), incomplete ambiguous draft preservation, and <= 2 attempt total retry budget.",
+      "priority": "P0",
+      "dependencies": [
+        "domain-contracts"
+      ],
+      "acceptanceCriteria": [
+        "Relative Vietnamese date/time and multi-message rescheduling payloads normalize cleanly and apply configurable defaultDurationMinutes when found endISO is null",
+        "Ambiguous responses preserve known partialTemporal fields and missingFields without forcing guessed timestamps",
+        "Stage 2 validates temporal bounds and heuristic sourceSnippet grounding (flagging UNGROUNDED_OUTPUT without claiming factual correctness) and caps total HTTP attempts at <= 2 with 0 retries on 400/401/403/429/MAX_TOKENS"
+      ],
+      "status": "pending",
+      "evidencePath": null,
+      "evidence": null,
+      "testedAt": null,
+      "verifiedBy": null,
+      "verifiedAt": null,
+      "loopIterations": 0
+    },
+    {
+      "id": "calendar-client",
+      "name": "Account-Scoped Idempotent Google Calendar Client & Fallback",
+      "description": "Implement chrome.identity.getAuthToken client using least-privilege calendar.events.owned scope, account/calendar binding (events.list + authEpochId), persist-before-call idempotent write ledger, HTTP 409 + GET verification, lost-response and SW-restart reconciliation, account-switch halt, POST oauth2.googleapis.com/revoke, and Google Calendar Template URL fallback.",
+      "priority": "P0",
+      "dependencies": [
+        "domain-contracts"
+      ],
+      "acceptanceCriteria": [
+        "Concurrent writes and double-clicks coalesce via locks and deterministic canonical-UTC base32hex ID with persist-before-call saving ledger",
+        "Lost response after Calendar success and SW restart during write reconcile via GET /events/{id} and 409 verification (active match -> Saved; cancelled/mismatch -> fail-closed)",
+        "Disconnect or account switch immediately halts prior-account reconciliation, timezone-equivalent timestamps generate identical Event IDs, and OAuth failure degrades cleanly to valid UTC Template URL"
+      ],
+      "status": "pending",
+      "evidencePath": null,
+      "evidence": null,
+      "testedAt": null,
+      "verifiedBy": null,
+      "verifiedAt": null,
+      "loopIterations": 0
+    },
+    {
+      "id": "zalo-dom-observer",
+      "name": "Zalo Web DOM Adapter & Shadow DOM Suggestion Card",
+      "description": "Implement isolated ZaloDomAdapter with MutationObserver, stable DOM message ID capture, initial-load and scroll-up suppression, chat-switching guard, and Shadow DOM floating card with bounded suggestion queue (<= 5, 1/N), event.isTrusted check, disabled Save on incomplete drafts, and zero innerHTML.",
+      "priority": "P0",
+      "dependencies": [
+        "domain-contracts",
+        "local-prefilter"
+      ],
+      "acceptanceCriteria": [
+        "Initial-load and scroll-up historical messages trigger 0 suggestions while newly arriving messages capture stable IDs and context",
+        "Switching chats during extraction prevents stale suggestions from rendering in the newly active chat",
+        "Shadow DOM card disables Save until incomplete ambiguous draft fields are completed, checks event.isTrusted, supports <= 5 queued suggestions (1/N), and renders strictly without innerHTML"
+      ],
+      "status": "pending",
+      "evidencePath": null,
+      "evidence": null,
+      "testedAt": null,
+      "verifiedBy": null,
+      "verifiedAt": null,
+      "loopIterations": 0
+    },
+    {
+      "id": "extension-runtime",
+      "name": "Service Worker Orchestrator, Context Menu & Popup/Options UI",
+      "description": "Wire MV3 Service Worker with authoritative sender/URL/tab validation, SW-enforced consent/opt-in/prefilter checks, confirmation authorization (suggestionId/draftRevision/tabId/chatId), centralized multi-tab dedupe, shared all-attempt rate limiter, safe revocation and data wipe concurrency, Context Menu fallback, Options disclosure/consent UI, and Popup with Manual Input failsafe and session draft recovery.",
+      "priority": "P0",
+      "dependencies": [
+        "local-prefilter",
+        "gemini-extractor",
+        "calendar-client",
+        "zalo-dom-observer"
+      ],
+      "acceptanceCriteria": [
+        "SW rejects unauthorized opt-in bypass, spoofed source flags, Content Script credential requests, stale/replayed/cross-tab Calendar writes, and keeps Automatic Detection OFF until explicit consent is granted",
+        "Multi-tab duplicate detections deduplicate to 1 Gemini call, shared rate limiter counts all HTTP attempts including retries, and safe consent revocation/data wipe discards stale in-flight responses via wipeGeneration",
+        "Context Menu fallback and Popup Manual Input failsafe (with session draft recovery) work end-to-end when ZaloDomAdapter fails, and local history/watched chats/credentials deletion works cleanly"
+      ],
+      "status": "pending",
+      "evidencePath": null,
+      "evidence": null,
+      "testedAt": null,
+      "verifiedBy": null,
+      "verifiedAt": null,
+      "loopIterations": 0
+    },
+    {
+      "id": "e2e-hardening",
+      "name": "Fixture Integration Tests, MV3 Security Audit & Golden Eval",
+      "description": "Add cross-module Zalo Web HTML fixture integration tests with mocked Gemini/Calendar endpoints, MV3 manifest/CSP/security audit tests, deterministic offline synthetic Vietnamese golden dataset (30-50 cases), optional synthetic-only live eval script, and real Chrome MV3 unpacked verification checklist.",
+      "priority": "P1",
+      "dependencies": [
+        "extension-runtime"
+      ],
+      "acceptanceCriteria": [
+        "End-to-end offline fixture integration suite verifies automatic, context_menu, and manual_input flows including failure and recovery paths",
+        "MV3 security audit asserts least-privilege manifest, CSP, TRUSTED_CONTEXTS isolation, and zero bundled secrets",
+        "Synthetic 30-50 case Vietnamese golden suite runs deterministically offline and real Chrome MV3 unpacked verification results are documented honestly"
       ],
       "status": "pending",
       "evidencePath": null,

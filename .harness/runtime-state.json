@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "2.0.0",
+  "updatedAt": "2026-12-03T13:45:55.805Z",
+  "activeRun": null,
+  "completedRuns": [
+    {
+      "runId": "run-20261203133135-0e397f75",
+      "featureId": "initial-setup",
+      "outcome": "pass",
+      "iterations": 1,
+      "finishedAt": "2026-12-03T13:45:55.805Z",
+      "verdictKey": "run-20261203133135-0e397f75:initial-setup-iter-1:evaluations/evaluation-record-initial-setup-iter-1.json",
+      "postGateCheckpoint": {
+        "checkpointId": "chk-20261203134556-b1be3dde",
+        "stage": "post_gate",
+        "phase": "completed",
+        "iteration": 1,
+        "snapshotHash": "sha256:9dbf892c43904db23294b5b3c04b2f727d8e53b7975d5cb63fe4571eff4de766",
+        "timestamp": "2026-12-03T13:45:55.805Z",
+        "note": "quality gate authorized PASS"
+      }
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "2.0.0",
+  "generatedAt": "2026-12-03T13:47:58.332Z",
+  "activeRun": null,
+  "activeFeatureId": "domain-contracts",
+  "activePlanPath": null,
+  "acceptanceCriteria": [
+    "ExtractionOutputSchema, EventDraftSchema, and CompleteEventDraftSchema enforce strict validation without contradicting found default end time or losing partialTemporal fields on ambiguous drafts",
+    "7-state Suggestion Lifecycle FSM enforces valid transitions, rejects illegal transitions, and persists zero raw conversation bodies",
+    "Deterministic Calendar Event ID normalizes timestamps to canonical UTC instant and outputs lowercase base32hex matching /^[a-v0-9]{5,1024}$/",
+    "Storage repository enforces TRUSTED_CONTEXTS access level, serializes read-modify-write via ordered navigator.locks (L1..L7), and passes P0 credential-isolation and concurrency unit tests"
+  ],
+  "nextEligibleFeatureId": "domain-contracts",
+  "blockedFeatures": [
+    {
+      "featureId": "local-prefilter",
+      "unresolvedDependencies": [
+        "domain-contracts"
+      ]
+    },
+    {
+      "featureId": "gemini-extractor",
+      "unresolvedDependencies": [
+        "domain-contracts"
+      ]
+    },
+    {
+      "featureId": "calendar-client",
+      "unresolvedDependencies": [
+        "domain-contracts"
+      ]
+    },
+    {
+      "featureId": "zalo-dom-observer",
+      "unresolvedDependencies": [
+        "domain-contracts",
+        "local-prefilter"
+      ]
+    },
+    {
+      "featureId": "extension-runtime",
+      "unresolvedDependencies": [
+        "local-prefilter",
+        "gemini-extractor",
+        "calendar-client",
+        "zalo-dom-observer"
+      ]
+    },
+    {
+      "featureId": "e2e-hardening",
+      "unresolvedDependencies": [
+        "extension-runtime"
+      ]
+    }
+  ],
+  "essentialFiles": [
+    "AGENTS.md",
+    "ANTIGRAVITY.md",
+    "session-handoff.md",
+    "loop-state.md",
+    "feature_list.json"
+  ],
+  "docPointers": [
+    "docs/ARCHITECTURE.md",
+    "docs/PRODUCT.md",
+    "docs/RELIABILITY.md"
+  ],
+  "excludedPatterns": [
+    "evaluations/**",
+    ".harness/archive/**",
+    "plans/<inactive-features>.md"
+  ]
+}
