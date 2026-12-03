@@ -40,13 +40,17 @@
         "Deterministic Calendar Event ID normalizes timestamps to canonical UTC instant and outputs lowercase base32hex matching /^[a-v0-9]{5,1024}$/",
         "Storage repository enforces TRUSTED_CONTEXTS access level, serializes read-modify-write via ordered navigator.locks (L1..L7), and passes P0 credential-isolation and concurrency unit tests"
       ],
-      "status": "pending",
-      "evidencePath": null,
-      "evidence": null,
-      "testedAt": null,
-      "verifiedBy": null,
-      "verifiedAt": null,
-      "loopIterations": 0
+      "status": "pass",
+      "evidencePath": "evaluations/evaluation-report-domain-contracts-iter-3.md",
+      "evidence": "Resolved all iter-2 blocking regressions (B1-B2) and optional non-blocking hardening items (NB1-NB3) while preserving all prior iter-1 fixes: restricted PATH_TRAVERSAL_RE strictly to scheme/authority/path before '?' or '#' so URLSearchParams-built Google Calendar Template URLs (with %2F and '..' in query params) and Zalo SPA query/hash URLs pass while blocking traversal/backslashes in path and forbidden query secret keys in isAllowedCalendarLinkUrl (src/domain/endpoint-allowlist.ts); guarded TrustedStorageBarrier inFlight assignment behind state === 'initializing' so synchronous throws in setAccessLevel() never wedge retry recovery (src/domain/storage-barrier.ts); replaced LOCK_RANK plain object lookup with prototype-safe LOCK_RANK_MAP (src/domain/storage-locks.ts); enforced phase-matched failure kinds on Extracting->Failed and Saving->Failed (src/domain/lifecycle.ts). Verified 8 test files / 40/40 deterministic offline tests passing (including URLSearchParams Calendar Template URL, synchronous setAccessLevel throw retry recovery, prototype lock names, and phase-matched failure kind tests); npm run check (exit 0), npm run build (exit 0, 0 warnings), npm test (exit 0, 40/40), bash init.sh (27/0), bash tools/audit-harness.sh . (35/0), bash tools/ci-verify.sh --static . (12/0), npx harness scope-check --json (inScope: true, 0 violations), npx harness verify --json (valid: true), over200=0, crTotal=0.",
+      "testedAt": "2026-12-03T14:48:53.131Z",
+      "verifiedBy": "evaluator",
+      "verifiedAt": "2026-12-03T15:00:30.000Z",
+      "loopIterations": 3,
+      "lastRunId": "run-20261203135940-2d9b4c2e",
+      "snapshotHash": "sha256:57db7c88c473657957c4c408977c1edc112e0208e891a74f792f31855c0ccaf7",
+      "evaluationRecordPath": "evaluations/evaluation-record-domain-contracts-iter-3.json",
+      "evaluatorNotes": "Independent PASS (iter 3, avg 4.89/5, min 4, evidence 4/SPECIFIC, 0 blocking issues): Iter-2 B1 (originAndPath-scoped PATH_TRAVERSAL_RE preserving URLSearchParams Calendar Template URLs and Zalo SPA query/hash URLs), B2 (synchronous setAccessLevel throw retry recovery without wedging inFlight), and NB1-NB3 (Map-based LOCK_RANK_MAP prototype safety, phase-matched failure kinds, Calendar link query-secret checks) all independently verified via 11 mandatory checks (exit 0), 40/40 deterministic offline tests, static hygiene audit (over200=0, cr=0, 0 any, 0 cycles), and compiled adversarial probes. Non-blocking notes (NB1-NB3) recorded in evaluations/evaluation-report-domain-contracts-iter-3.md."
     },
     {
       "id": "local-prefilter",

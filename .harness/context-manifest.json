@@ -1,39 +1,19 @@
 {
   "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-03T13:47:58.332Z",
+  "generatedAt": "2026-12-03T15:05:37.609Z",
   "activeRun": null,
-  "activeFeatureId": "domain-contracts",
+  "activeFeatureId": "local-prefilter",
   "activePlanPath": null,
   "acceptanceCriteria": [
-    "ExtractionOutputSchema, EventDraftSchema, and CompleteEventDraftSchema enforce strict validation without contradicting found default end time or losing partialTemporal fields on ambiguous drafts",
-    "7-state Suggestion Lifecycle FSM enforces valid transitions, rejects illegal transitions, and persists zero raw conversation bodies",
-    "Deterministic Calendar Event ID normalizes timestamps to canonical UTC instant and outputs lowercase base32hex matching /^[a-v0-9]{5,1024}$/",
-    "Storage repository enforces TRUSTED_CONTEXTS access level, serializes read-modify-write via ordered navigator.locks (L1..L7), and passes P0 credential-isolation and concurrency unit tests"
+    "Irrelevant Vietnamese messages return shouldExtract=false with 0 LLM calls while relative date/time and rescheduling cues pass",
+    "Mandatory redactor always masks OTP codes, explicit credentials/tokens, and 9-19 digit account/card numbers on automatic, context_menu, and manual_input paths without a disable switch",
+    "Context window enforces <= 5 messages and <= 1,500 chars strictly within a single chatId with zero cross-chat mixing"
   ],
-  "nextEligibleFeatureId": "domain-contracts",
+  "nextEligibleFeatureId": "local-prefilter",
   "blockedFeatures": [
-    {
-      "featureId": "local-prefilter",
-      "unresolvedDependencies": [
-        "domain-contracts"
-      ]
-    },
-    {
-      "featureId": "gemini-extractor",
-      "unresolvedDependencies": [
-        "domain-contracts"
-      ]
-    },
-    {
-      "featureId": "calendar-client",
-      "unresolvedDependencies": [
-        "domain-contracts"
-      ]
-    },
     {
       "featureId": "zalo-dom-observer",
       "unresolvedDependencies": [
-        "domain-contracts",
         "local-prefilter"
       ]
     },

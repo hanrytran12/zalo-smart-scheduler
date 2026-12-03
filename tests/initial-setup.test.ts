@@ -21,9 +21,10 @@ import {
   bootstrapContentBaseline,
   isAllowedZaloOrigin
 } from "../src/content/content-entry.js";
+import { createPrivacySafeLogger } from "../src/domain/logger.js";
 
 describe("initial-setup MV3 manifest baseline", () => {
-  it("builds a least-privilege MV3 manifest with calendar.events.owned scope and strict CSP", () => {
+  it("builds an origin-level MV3 manifest with calendar.events.owned scope and strict CSP", () => {
     const manifest = buildExtensionManifest();
 
     expect(manifest.manifest_version).toBe(3);
@@ -33,7 +34,7 @@ describe("initial-setup MV3 manifest baseline", () => {
     expect(manifest.permissions).not.toContain("identity.email");
     expect(manifest.permissions).not.toContain("unlimitedStorage");
     expect(manifest.host_permissions).toEqual([...REQUIRED_HOST_PERMISSIONS]);
-    expect(manifest.host_permissions).toContain("https://oauth2.googleapis.com/revoke");
+    expect(manifest.host_permissions).toContain("https://oauth2.googleapis.com/*");
     expect(manifest.oauth2.client_id).toBe(SYNTHETIC_DEV_CLIENT_ID);
     expect(manifest.oauth2.scopes).toEqual([...REQUIRED_OAUTH_SCOPES]);
     expect(manifest.content_security_policy.extension_pages).toBe(EXTENSION_CSP);
@@ -52,8 +53,15 @@ describe("initial-setup MV3 manifest baseline", () => {
     expect(manifest.key).toBe(syntheticKey);
   });
 
-  it("rejects malformed OAuth client_id and non-Base64 public keys", () => {
+  it("rejects malformed OAuth client_id prefixes and invalid Base64 public keys", () => {
     expect(() => buildExtensionManifest({ oauthClientId: "not-a-google-client" })).toThrow();
+    expect(() => buildExtensionManifest({ oauthClientId: "..apps.googleusercontent.com" })).toThrow();
+    expect(() =>
+      buildExtensionManifest({
+        oauthClientId: SYNTHETIC_DEV_CLIENT_ID,
+        extensionPublicKey: "abc"
+      })
+    ).toThrow("Invalid VITE_EXTENSION_PUBLIC_KEY");
     expect(() =>
       buildExtensionManifest({
         oauthClientId: SYNTHETIC_DEV_CLIENT_ID,
@@ -64,7 +72,7 @@ describe("initial-setup MV3 manifest baseline", () => {
 });
 
 describe("initial-setup service worker and content script baselines", () => {
-  it("enforces TRUSTED_CONTEXTS storage access on boot, onInstalled, and onStartup", async () => {
+  it("enforces TRUSTED_CONTEXTS via TrustedStorageBarrier with fail-closed error handling", async () => {
     const calls: string[] = [];
     const fakeStorage: StorageAccessLevelArea = {
       async setAccessLevel(options) {
@@ -78,17 +86,35 @@ describe("initial-setup service worker and content script baselines", () => {
       onStartup: { addListener: (cb) => startupListeners.push(cb) }
     };
 
-    await enforceTrustedStorageAccess(fakeStorage);
-    registerBaselineServiceWorkerListeners(fakeRuntime, fakeStorage);
+    const direct = await enforceTrustedStorageAccess(fakeStorage);
+    expect(direct.ok).toBe(true);
+
+    const logger = createPrivacySafeLogger(() => 1_700_000_000_000);
+    const barrier = registerBaselineServiceWorkerListeners(fakeRuntime, fakeStorage, logger);
+    await barrier.ensureReady();
     for (const cb of installedListeners) cb();
     for (const cb of startupListeners) cb();
 
-    expect(calls).toEqual([
-      "TRUSTED_CONTEXTS",
-      "TRUSTED_CONTEXTS",
-      "TRUSTED_CONTEXTS",
-      "TRUSTED_CONTEXTS"
-    ]);
+    expect(barrier.isReady()).toBe(true);
+    expect(calls[0]).toBe("TRUSTED_CONTEXTS");
+    expect(calls[1]).toBe("TRUSTED_CONTEXTS");
+  });
+
+  it("handles setAccessLevel rejection without unhandled promise rejection", async () => {
+    const failingStorage: StorageAccessLevelArea = {
+      async setAccessLevel() {
+        throw new Error("Simulated Chrome API failure");
+      }
+    };
+    const logger = createPrivacySafeLogger(() => 1_700_000_000_000);
+    const result = await enforceTrustedStorageAccess(failingStorage, logger);
+
+    expect(result).toEqual({
+      ok: false,
+      state: "failed",
+      errorCode: "STORAGE_ISOLATION_UNAVAILABLE"
+    });
+    expect(logger.getEntries()[0]?.errorCode).toBe("STORAGE_ISOLATION_UNAVAILABLE");
   });
 
   it("accepts only the exact https://chat.zalo.me origin in content script baseline", () => {
@@ -122,12 +148,7 @@ describe("initial-setup environment template hygiene", () => {
 
   it("defines an acyclic 8-feature roadmap in feature_list.json", () => {
     const FeatureCatalogSchema = z.object({
-      features: z.array(
-        z.object({
-          id: z.string(),
-          dependencies: z.array(z.string())
-        })
-      )
+      features: z.array(z.object({ id: z.string(), dependencies: z.array(z.string()) }))
     });
     const raw = FeatureCatalogSchema.parse(
       JSON.parse(readFileSync(resolve(process.cwd(), "feature_list.json"), "utf8")) as unknown

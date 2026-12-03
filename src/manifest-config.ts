@@ -6,11 +6,13 @@ export const REQUIRED_PERMISSIONS = [
   "contextMenus"
 ] as const;
 
+// Chrome MV3 evaluates host_permissions at origin granularity and ignores URL paths.
+// Exact path allowlists are enforced in application code via src/domain/endpoint-allowlist.ts.
 export const REQUIRED_HOST_PERMISSIONS = [
   "https://chat.zalo.me/*",
-  "https://generativelanguage.googleapis.com/v1beta/*",
-  "https://www.googleapis.com/calendar/v3/*",
-  "https://oauth2.googleapis.com/revoke"
+  "https://generativelanguage.googleapis.com/*",
+  "https://www.googleapis.com/*",
+  "https://oauth2.googleapis.com/*"
 ] as const;
 
 export const REQUIRED_OAUTH_SCOPES = [
@@ -23,8 +25,10 @@ export const EXTENSION_CSP =
 export const SYNTHETIC_DEV_CLIENT_ID =
   "000000000000-syntheticexampleclientid.apps.googleusercontent.com";
 
-const GOOGLE_CLIENT_ID_RE = /^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/;
-const BASE64_PUBLIC_KEY_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+// Prefix must start and end with an alphanumeric character and cannot be dot-only.
+const GOOGLE_CLIENT_ID_RE =
+  /^[a-zA-Z0-9](?:[a-zA-Z0-9_-]*[a-zA-Z0-9])?\.apps\.googleusercontent\.com$/;
+const BASE64_PUBLIC_KEY_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 const ManifestBuildEnvSchema = z
   .object({
@@ -78,8 +82,11 @@ export function buildExtensionManifest(input: ManifestBuildInput = {}): Extensio
   });
 
   const normalizedKey = parsed.extensionPublicKey ?? "";
-  if (normalizedKey.length > 0 && !BASE64_PUBLIC_KEY_RE.test(normalizedKey)) {
-    throw new Error("Invalid VITE_EXTENSION_PUBLIC_KEY: must be single-line Base64");
+  if (
+    normalizedKey.length > 0 &&
+    (normalizedKey.length % 4 !== 0 || !BASE64_PUBLIC_KEY_RE.test(normalizedKey))
+  ) {
+    throw new Error("Invalid VITE_EXTENSION_PUBLIC_KEY: must be valid single-line Base64");
   }
 
   const baseManifest: ExtensionManifest = {

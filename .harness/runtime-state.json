@@ -1,6 +1,6 @@
 {
   "schemaVersion": "2.0.0",
-  "updatedAt": "2026-12-03T13:45:55.805Z",
+  "updatedAt": "2026-12-03T15:02:01.238Z",
   "activeRun": null,
   "completedRuns": [
     {
@@ -17,6 +17,23 @@
         "iteration": 1,
         "snapshotHash": "sha256:9dbf892c43904db23294b5b3c04b2f727d8e53b7975d5cb63fe4571eff4de766",
         "timestamp": "2026-12-03T13:45:55.805Z",
+        "note": "quality gate authorized PASS"
+      }
+    },
+    {
+      "runId": "run-20261203135940-2d9b4c2e",
+      "featureId": "domain-contracts",
+      "outcome": "pass",
+      "iterations": 3,
+      "finishedAt": "2026-12-03T15:02:01.238Z",
+      "verdictKey": "run-20261203135940-2d9b4c2e:domain-contracts-iter-3:evaluations/evaluation-record-domain-contracts-iter-3.json",
+      "postGateCheckpoint": {
+        "checkpointId": "chk-20261203150201-e1474f96",
+        "stage": "post_gate",
+        "phase": "completed",
+        "iteration": 3,
+        "snapshotHash": "sha256:57db7c88c473657957c4c408977c1edc112e0208e891a74f792f31855c0ccaf7",
+        "timestamp": "2026-12-03T15:02:01.238Z",
         "note": "quality gate authorized PASS"
       }
     }
