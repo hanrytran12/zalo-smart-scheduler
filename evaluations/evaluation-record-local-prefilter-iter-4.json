@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "2.0.0",
+  "featureId": "local-prefilter",
+  "runId": "run-20261203170436-9d265816",
+  "iteration": 4,
+  "iterationId": "local-prefilter-iter-4",
+  "evaluatedAt": "2026-12-03T17:25:00.000Z",
+  "evaluatedBy": "evaluator",
+  "verdict": "FAIL",
+  "snapshotHash": "sha256:060639f61ef3fecaafdb4ccb360769983f68805b3dab36333066cd85ad13aabf",
+  "gitHead": "7b189c8a86b3c0110a3e5075eab6ce632a66b990",
+  "reportPath": "evaluations/evaluation-report-local-prefilter-iter-4.md",
+  "evidenceQuality": "SPECIFIC",
+  "rubricScores": {
+    "buildCompile": 5,
+    "harnessCompleteness": 5,
+    "documentationQuality": 5,
+    "stateManagement": 5,
+    "verificationMechanisms": 2,
+    "scopeControl": 5,
+    "sessionLifecycle": 5,
+    "makerCheckerLoop": 5,
+    "evidenceQuality": 4
+  },
+  "commands": [
+    {
+      "command": "npx harness snapshot --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Verified snapshotHash sha256:060639f61ef3fecaafdb4ccb360769983f68805b3dab36333066cd85ad13aabf (148 files, gitHead 7b189c8a86b3c0110a3e5075eab6ce632a66b990)."
+    },
+    {
+      "command": "npx harness verify --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "valid: true, issues: [], activeFeatureId: local-prefilter, activePhase: awaiting_review."
+    },
+    {
+      "command": "npx harness scope-check --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "inScope: true, violations: [], approvedExpansions: []."
+    },
+    {
+      "command": "npm run check",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "tsc --noEmit exited 0 with 0 errors under strict ESM TypeScript config."
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "vite build (v8.4.1) exited 0 with 0 warnings (20 modules transformed, 223ms)."
+    },
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "vitest run --reporter=verbose (v5.1.2) exited 0; 11 test files passed, 49 passed / 0 failed / 0 skipped (8/9 prefilter names exact; 1 minor omission on evaluation-request.md line 43)."
+    },
+    {
+      "command": "bash init.sh",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 27 | Failed: 0 | Skipped: 1 (optional lint) | N/A: 0."
+    },
+    {
+      "command": "bash tools/audit-harness.sh .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 35 | Failed: 0 (all 6 subsystems verified)."
+    },
+    {
+      "command": "bash tools/ci-verify.sh --static .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 12 | Failed: 0 (executable scripts 100755, bash -n, LF endings, workflow YAML hygiene)."
+    },
+    {
+      "command": "bash tools/ci-verify.sh --state .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 2 | Failed: 0 (audit-harness.sh and harness verify)."
+    },
+    {
+      "command": "npx harness bootstrap --verify-only --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "ok: true, pass: 27, fail: 0, skip: 1, na: 0."
+    }
+  ],
+  "automaticFailReasons": [
+    "Unresolved critical security issue (secret leakage, Iter-4 regression): TOKEN_END_GUARD = (?![^\\s\"',;:=])(?!\\s*[:=]) in src/prefilter/redactor-patterns.ts rejects closing brackets ')' and ']', causing 7/7 parenthesized/bracketed meeting messages passing prepareAutomaticExtraction with shouldExtract=true to leak passwords verbatim to Gemini ('mai 9h họp nhé (pass wifi HomeWifi88)', 'mai 9h họp nhé (mk là Pass@2026)', 'mai 9h họp nhé (pass Admin@999)', 'mai 9h họp nhé (mk zalo là Zalo@2026)', 'mai 9h họp nhé [mk là Pass@2026]', 'mai 9h họp nhé (mật khẩu wifi 5G Office5G@2026)', and 'mai 9h họp nhé (password phòng 2 Room2Pass!9)' which also corrupts 'phòng' into [REDACTED_CREDENTIAL])."
+  ],
+  "issues": {
+    "blocking": [
+      "B1 (Iter-4 Regression, src/prefilter/redactor-patterns.ts lines 15-17, 29-43): Expanding QUAL_WORD to start with \\p{N} causes CREDENTIAL_SHORT_PUNCT_SEP_RE, CREDENTIAL_LONG_SEP_RE, and EXPLICIT_TOKEN_RE to match standalone hour digits and ISO date+hour prefixes before ':', corrupting HH:MM clock times and ISO-8601 timestamps into HH:[REDACTED_CREDENTIAL] / YYYY-MM-DDTHH:[REDACTED_TOKEN]. Regresses Iter-3-verified 'mk 15:30 mai họp nhé' -> 'mk 15:[REDACTED_CREDENTIAL] mai họp nhé', corrupts 18/21 probed mk/pass/pin HH:MM messages and 16/16 clock/ISO probes ('mk họp 2026-12-15T15:30:00+07:00 nhé', 'password reset 2026-12-15T09:00:00+07:00', 'token expires 2026-12-15T09:00:00+07:00'), and silently drops 10+ valid Vietnamese scheduling messages including multi-message follow-up ['mai họp lúc mấy giờ?', 'mk 15:30'] to shouldExtract=false. Guard QUAL_WORD with (?!\\d{4}-\\d{2}-\\d{2}T)(?!(?:[01]?\\d|2[0-3]):[0-5]\\d(?:am|pm)?(?![A-Za-z0-9])).",
+      "B2 (Iter-4 Security Regression, src/prefilter/redactor-patterns.ts lines 25, 46-69): TOKEN_END_GUARD = (?![^\\s\"',;:=])(?!\\s*[:=]) excludes closing brackets ')', ']', '}', causing 7/7 parenthesized/bracketed meeting messages passing prepareAutomaticExtraction with shouldExtract=true to leak passwords verbatim to Gemini (5 of which were masked in Iter-3): '(pass wifi HomeWifi88)', '(mk là Pass@2026)', '(pass Admin@999)', '(mk zalo là Zalo@2026)', '[mk là Pass@2026]', '(mật khẩu wifi 5G Office5G@2026)', and '(password phòng 2 Room2Pass!9)' (which corrupts 'phòng' and leaks Room2Pass!9). Exempt closing delimiters )]} in TOKEN_END_GUARD and exclude )] from CREDENTIAL_DIRECT_QUAL_RE."
+    ],
+    "nonBlocking": [
+      "NB1 (src/prefilter/redactor-patterns.ts lines 15, 19-20, 46-64): Opportunistic hardening for dotted/underscored qualifiers ('mật khẩu wifi 2.4G:', 'Wi-Fi_2:', 'office.365:'), verbal/direct pass/mk with zoom/5G without colon ('pass zoom là 889900', 'pass phòng họp zoom là 889900', 'mk zoom là 889900', 'pass zoom 889900', 'pass wifi 5G là Office5G@2026'), 5-word qualifier before ':' ('mật khẩu phòng họp tầng 2 mới: Room2Pass!9'), and benign 'nhớ mang mật khẩu wifi mai 9h họp' redacting 'mai'.",
+      "NB2 (evaluation-request.md line 43): Minor transcription omission on 1 of 9 test names (omitted 'sensitive data redactor > enforces' from the exact Vitest name).",
+      "NB3 (human-deferred from Iter-3 NB1-NB3): safeSliceUtf16() unbounded '[REDACTED_' rollback (src/prefilter/text-normalize.ts:33-39), evaluatePrefilterWindow() missing prior.reason !== 'PAST_TENSE_ONLY' guard (src/prefilter/intent-filter.ts:127-130), and niche bank formats ('TK1:1234 5678 9012', '12345678 9012', '1234 5678 9012-3456', direct tab-separated redactSensitiveText)."
+    ]
+  }
+}

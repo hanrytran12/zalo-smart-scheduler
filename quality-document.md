@@ -12,3 +12,4 @@
 |------------|-------------------|-----------|----------------|-------------------|
 | `initial-setup` | `initial-setup-iter-1` | `4.89 / 5.00` | `4` / `5 (SPECIFIC)` | `evaluations/evaluation-report-initial-setup-iter-1.md` |
 | `domain-contracts` | `domain-contracts-iter-3` | `4.89 / 5.00` | `4` / `4 (SPECIFIC)` | `evaluations/evaluation-report-domain-contracts-iter-3.md` |
+| `local-prefilter` | `local-prefilter-iter-5` | `4.89 / 5.00` | `4` / `5 (SPECIFIC)` | `evaluations/evaluation-report-local-prefilter-iter-5.md` |

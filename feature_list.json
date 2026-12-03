@@ -65,13 +65,17 @@
         "Mandatory redactor always masks OTP codes, explicit credentials/tokens, and 9-19 digit account/card numbers on automatic, context_menu, and manual_input paths without a disable switch",
         "Context window enforces <= 5 messages and <= 1,500 chars strictly within a single chatId with zero cross-chat mixing"
       ],
-      "status": "pending",
-      "evidencePath": null,
-      "evidence": null,
-      "testedAt": null,
-      "verifiedBy": null,
-      "verifiedAt": null,
-      "loopIterations": 0
+      "status": "pass",
+      "evidencePath": "evaluations/evaluation-report-local-prefilter-iter-5.md",
+      "evidence": "Resolved Iter-4 blocking regressions B1-B2 strictly in src/prefilter/redactor-patterns.ts while preserving all Iter-1..Iter-4 verified fixes and immutable artifacts (NB1/NB3 deferred per human scope): B1 guarded QUAL_WORD with (?!\\d{4}-\\d{2}-\\d{2}T)(?!(?:[01]?\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?(?:am|pm)?(?![A-Za-z0-9])) so HH:MM clock times ('mk 15:30 mai họp nhé', 'mk lúc 09:00 đến họp nhé', multi-message ['mai họp lúc mấy giờ?', 'mk 15:30'], 'gửi mật khẩu lúc 15:30 họp nhé') and ISO-8601 timestamps ('mk họp 2026-12-15T15:30:00+07:00 nhé', 'password reset 2026-12-15T09:00:00+07:00', 'token expires 2026-12-15T09:00:00+07:00') stay intact while numbered qualifiers ('phòng 2:', 'wifi 5G:', 'admin1:', 'gemini 2:') remain redacted; B2 exempted closing delimiters )]} in TOKEN_END_GUARD and separated-value classes (EXPLICIT_TOKEN_RE, CREDENTIAL_LONG_SEP_RE, CREDENTIAL_SHORT_PUNCT_SEP_RE, CREDENTIAL_DIRECT_QUAL_RE) so all 7 parenthesized/bracketed meeting credentials ('(pass wifi HomeWifi88)', '(mk là Pass@2026)', '(pass Admin@999)', '(mk zalo là Zalo@2026)', '[mk là Pass@2026]', '(mật khẩu wifi 5G Office5G@2026)', '(password phòng 2 Room2Pass!9)') redact cleanly and idempotently. Verified 11 test files / 49 passed / 0 failed (9 tests across tests/local-prefilter-{intent,redactor,window-and-pipeline}.test.ts); npm run check (exit 0), npm run build (exit 0, 0 warnings), npm test (exit 0, 49/49), bash init.sh (27/0), bash tools/audit-harness.sh . (35/0), bash tools/ci-verify.sh --static . (12/0), npx harness scope-check --json (inScope: true, 0 violations), npx harness verify --json (valid: true), over200=0, crTotal=0.",
+      "testedAt": "2026-12-03T17:42:13.007Z",
+      "verifiedBy": "evaluator",
+      "verifiedAt": "2026-12-03T17:50:00.000Z",
+      "loopIterations": 5,
+      "lastRunId": "run-20261203173755-8f154ad1",
+      "snapshotHash": "sha256:bdbed9d04416c2097346c7fa6ea2dcd94213c577a043d8dd60cd96ca36de3017",
+      "evaluationRecordPath": "evaluations/evaluation-record-local-prefilter-iter-5.json",
+      "evaluatorNotes": "Independent PASS (iter 5, avg 4.89/5, min 4 on verificationMechanisms, evidence 5/SPECIFIC, 0 blocking issues): Iter-4 blocking regressions B1 (26/26 HH:MM/ISO single-message scheduling probes, 14/14 direct clock/ISO probes, and multi-message ['mai họp lúc mấy giờ?', 'mk 15:30'] preserved intact while numbered qualifiers remain redacted) and B2 (20/20 parenthesized/bracketed/braced meeting credentials including all 7 Iter-4 B2 cases redacted cleanly and idempotently) plus Iter-4 NB2 (9/9 verbatim Vitest prefilter test names) all independently verified alongside all 11 mandatory checks (exit 0), 49/49 deterministic offline tests, static hygiene audit (over200=0, cr=0, 0 any, 0 cycles), and compiled adversarial/ReDoS probes (~0.168ms/msg). Non-blocking notes (NB1-NB3) documented in evaluations/evaluation-report-local-prefilter-iter-5.md."
     },
     {
       "id": "gemini-extractor",

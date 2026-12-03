@@ -1,26 +1,19 @@
 {
   "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-03T15:05:37.609Z",
+  "generatedAt": "2026-12-03T17:52:46.021Z",
   "activeRun": null,
-  "activeFeatureId": "local-prefilter",
+  "activeFeatureId": "gemini-extractor",
   "activePlanPath": null,
   "acceptanceCriteria": [
-    "Irrelevant Vietnamese messages return shouldExtract=false with 0 LLM calls while relative date/time and rescheduling cues pass",
-    "Mandatory redactor always masks OTP codes, explicit credentials/tokens, and 9-19 digit account/card numbers on automatic, context_menu, and manual_input paths without a disable switch",
-    "Context window enforces <= 5 messages and <= 1,500 chars strictly within a single chatId with zero cross-chat mixing"
+    "Relative Vietnamese date/time and multi-message rescheduling payloads normalize cleanly and apply configurable defaultDurationMinutes when found endISO is null",
+    "Ambiguous responses preserve known partialTemporal fields and missingFields without forcing guessed timestamps",
+    "Stage 2 validates temporal bounds and heuristic sourceSnippet grounding (flagging UNGROUNDED_OUTPUT without claiming factual correctness) and caps total HTTP attempts at <= 2 with 0 retries on 400/401/403/429/MAX_TOKENS"
   ],
-  "nextEligibleFeatureId": "local-prefilter",
+  "nextEligibleFeatureId": "gemini-extractor",
   "blockedFeatures": [
-    {
-      "featureId": "zalo-dom-observer",
-      "unresolvedDependencies": [
-        "local-prefilter"
-      ]
-    },
     {
       "featureId": "extension-runtime",
       "unresolvedDependencies": [
-        "local-prefilter",
         "gemini-extractor",
         "calendar-client",
         "zalo-dom-observer"

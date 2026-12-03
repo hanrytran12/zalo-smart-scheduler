@@ -1,0 +1,119 @@
+{
+  "schemaVersion": "2.0.0",
+  "featureId": "local-prefilter",
+  "runId": "run-20261203152032-4bf02ba1",
+  "iteration": 2,
+  "iterationId": "local-prefilter-iter-2",
+  "evaluatedAt": "2026-12-03T16:16:00.000Z",
+  "evaluatedBy": "evaluator",
+  "verdict": "FAIL",
+  "snapshotHash": "sha256:acf4d7b847877c8e9b087ff1494678676a4c98d14f3c7d47b4647cca63cd8b27",
+  "gitHead": "7b189c8a86b3c0110a3e5075eab6ce632a66b990",
+  "reportPath": "evaluations/evaluation-report-local-prefilter-iter-2.md",
+  "evidenceQuality": "SPECIFIC",
+  "rubricScores": {
+    "buildCompile": 5,
+    "harnessCompleteness": 5,
+    "documentationQuality": 5,
+    "stateManagement": 5,
+    "verificationMechanisms": 2,
+    "scopeControl": 5,
+    "sessionLifecycle": 5,
+    "makerCheckerLoop": 5,
+    "evidenceQuality": 5
+  },
+  "commands": [
+    {
+      "command": "npx harness snapshot --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Verified snapshotHash sha256:acf4d7b847877c8e9b087ff1494678676a4c98d14f3c7d47b4647cca63cd8b27 (147 files, gitHead 7b189c8a86b3c0110a3e5075eab6ce632a66b990)."
+    },
+    {
+      "command": "npx harness verify --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "valid: true, issues: [], activeFeatureId: local-prefilter, activePhase: awaiting_review."
+    },
+    {
+      "command": "npx harness scope-check --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "inScope: true, violations: [], approvedExpansions: []."
+    },
+    {
+      "command": "npm run check",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "tsc --noEmit exited 0 with 0 errors under strict ESM TypeScript config."
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "vite build (v8.4.1) exited 0 with 0 warnings (20 modules transformed, 424ms)."
+    },
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "vitest run --reporter=verbose (v5.1.2) exited 0; 11 test files passed, 49 passed / 0 failed / 0 skipped (all 9 prefilter test names reproduced verbatim)."
+    },
+    {
+      "command": "bash init.sh",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 27 | Failed: 0 | Skipped: 1 (optional lint) | N/A: 0."
+    },
+    {
+      "command": "bash tools/audit-harness.sh .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 35 | Failed: 0 (all 6 subsystems verified)."
+    },
+    {
+      "command": "bash tools/ci-verify.sh --static .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 12 | Failed: 0 (executable scripts 100755, bash -n, LF endings, workflow YAML hygiene)."
+    },
+    {
+      "command": "bash tools/ci-verify.sh --state .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "Passed: 2 | Failed: 0 (audit-harness.sh and harness verify)."
+    },
+    {
+      "command": "npx harness bootstrap --verify-only --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "ok: true, pass: 27, fail: 0, skip: 1, na: 0."
+    }
+  ],
+  "automaticFailReasons": [
+    "Unresolved critical security issue (secret leakage): SPACE_GROUPED_ACCOUNT_RE leaks full 10-16 digit bank accounts and credit cards adjacent to weekdays/times/numbered labels even on messages passing prepareAutomaticExtraction with shouldExtract=true ('thứ 5 1903 4567 8901 23 họp xong chuyển tiền ăn trưa nhé', 'T6 4111 2222 3333 4444 15:30 họp nhé', 'lúc 7h30 1903 4567 8901 23', 'STK1 1234 5678 9012', '4111 2222 3333 4444 15:30'), and hardcoded CRED_QUAL/OTP/token patterns leak passwords, API keys, and OTPs on common qualifiers ('mai 9h họp, mật khẩu gmail: Abc@1234', 'chiều nay họp, pass zalo: ZaloPass1', 'mai 8h họp, mật khẩu tài khoản ngân hàng: Vcb@2026', 'password admin: Root@2026', 'api key của mình là: MyApiKey1234', 'OTP của em là 482910')."
+  ],
+  "issues": {
+    "blocking": [
+      "B1 (src/prefilter/redactor.ts line 59): SPACE_GROUPED_ACCOUNT_RE uses (?<!(?:\\d |\\d|[A-Za-z_])) and (?!(?: \\d|\\d|[A-Za-z_]|:\\d)), which aborts matching whenever any preceding or trailing token ends/starts with a digit, leaking full 10-16 digit bank accounts and credit cards verbatim (even on messages passing prepareAutomaticExtraction with shouldExtract=true: 'thứ 5 1903 4567 8901 23 họp xong chuyển tiền ăn trưa nhé', 'T6 4111 2222 3333 4444 15:30 họp nhé', 'lúc 7h30 1903 4567 8901 23', 'STK1 1234 5678 9012', '4111 2222 3333 4444 15:30', '1234 5678 9012 3456 7h30') while consuming date/time suffixes in 'ngày 15/12 1234 5678 9012' and 'lúc 15:30 4111 2222 3333 4444'. Replace with maximal pure digit-group matching (using '+' and date/time punctuation boundaries, checked by 9..19 digits in replaceGroupedAccount) and add regression tests.",
+      "B2 (src/prefilter/redactor.ts lines 25-43, 48-51): Hardcoded CRED_QUAL misses everyday account qualifiers ('gmail', 'email', 'zalo', 'ngân hàng', 'facebook', 'vpn', 'admin', 'db', 'wifi nhà', 'của sếp'), causing CREDENTIAL_SEP_RE to fail and CREDENTIAL_DIRECT_RE to redact the qualifier while leaking the actual password verbatim (including on messages passing prepareAutomaticExtraction with shouldExtract=true: 'mai 9h họp, mật khẩu gmail: Abc@1234', 'chiều nay họp, pass zalo: ZaloPass1', 'mai 8h họp, mật khẩu tài khoản ngân hàng: Vcb@2026'), double-redacts 'của' in 'mật khẩu mới của mình là: NewPass@2026', and EXPLICIT_TOKEN_RE/OTP_FORWARD_RE leak 'api key của mình là: MyApiKey1234', 'token đăng nhập: MyTok1234', 'OTP của em là 482910', and 'mã otp của mình: 482910'. Generalize qualifier word matching before explicit separators, prevent CREDENTIAL_DIRECT_RE from eating qualifier/colon tokens or double-redacting, and add regression tests.",
+      "B3 (src/prefilter/redactor.ts line 45): SHORT_CRED_DIRECT_RE false-positively redacts Vietnamese clock times, prices, and percentages after everyday pronoun 'mk' ('mình') / 'pass' / 'pin', destroying meeting times and dropping valid scheduling messages in prepareAutomaticExtraction ('mk 10h đến họp nhé' -> shouldExtract=false, 'mk 7pm gặp nhau nhé' -> shouldExtract=false, 'mk 8g30 sáng mai có mặt' -> shouldExtract=false, 'mk 7h30 mai họp nhé' -> 'mk [REDACTED_CREDENTIAL] mai họp nhé'; plus 'pass 100k nhé' and 'pin 20% thôi'). Exclude clock times, currency amounts, and percentages from SHORT_CRED_DIRECT_RE (and restrict bare 'pin <val>' to 4-8 digits) with regression tests.",
+      "B4 (src/prefilter/intent-filter.ts lines 106-132): evaluatePrefilterWindow does not short-circuit on direct.reason === 'PAST_TENSE_ONLY', so past-only meeting recaps containing a clock time override PAST_TENSE_ONLY and return shouldExtract=true whenever a prior message in the 5-message window had scheduling context (reproduced: ['mai họp lúc mấy giờ?', 'hôm qua 7h họp xong rồi'] -> shouldExtract=true). Short-circuit on PAST_TENSE_ONLY and add a multi-message regression test."
+    ],
+    "nonBlocking": [
+      "NB1 (src/prefilter/redactor.ts line 33; src/prefilter/context-window.ts line 112): When [REDACTED_CREDENTIAL] is truncated at index 1,500 to fewer than 9 chars (e.g. '[RED'), subsequent getWindow()/prepareAutomaticExtraction() calls fail (?!\\[REDACTED) and spuriously increment redactionCount to 1 (zero secret leaked). Tightening the lookahead or avoiding mid-placeholder slicing makes re-redaction cleanly idempotent.",
+      "NB2 (src/prefilter/intent-filter.ts line 13): CLOCK_TIME_RE matches '5g' in 'mạng 5g chậm quá', causing evaluatePrefilterWindow to return shouldExtract=true when immediately following a scheduling message."
+    ]
+  }
+}
