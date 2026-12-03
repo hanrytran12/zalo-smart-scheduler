@@ -1,20 +1,15 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { createChromeUiBridge } from "../shared/runtime-bridge.js";
+import { PopupApp } from "./PopupApp.js";
 
-export function PopupApp() {
-  return (
-    <main>
-      <h1>Zalo Smart Scheduler</h1>
-      <p>Automatic detection is OFF by default until explicit consent is granted.</p>
-    </main>
-  );
-}
+export { PopupApp };
 
 const rootElement = document.getElementById("root");
-if (rootElement !== null) {
+if (rootElement !== null && typeof chrome !== "undefined" && chrome.runtime !== undefined) {
   createRoot(rootElement).render(
     <StrictMode>
-      <PopupApp />
+      <PopupApp bridge={createChromeUiBridge()} />
     </StrictMode>
   );
 }

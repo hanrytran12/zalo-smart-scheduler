@@ -1,20 +1,15 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { createChromeUiBridge } from "../shared/runtime-bridge.js";
+import { OptionsApp } from "./OptionsApp.js";
 
-export function OptionsApp() {
-  return (
-    <main>
-      <h1>Zalo Smart Scheduler — Options</h1>
-      <p>BYOK settings and data-processing consent will be configured here.</p>
-    </main>
-  );
-}
+export { OptionsApp };
 
 const rootElement = document.getElementById("root");
-if (rootElement !== null) {
+if (rootElement !== null && typeof chrome !== "undefined" && chrome.runtime !== undefined) {
   createRoot(rootElement).render(
     <StrictMode>
-      <OptionsApp />
+      <OptionsApp bridge={createChromeUiBridge()} />
     </StrictMode>
   );
 }

@@ -1,23 +1,16 @@
 {
   "schemaVersion": "2.0.0",
-  "generatedAt": "2026-12-03T20:07:09.625Z",
+  "generatedAt": "2026-12-03T21:41:59.390Z",
   "activeRun": null,
-  "activeFeatureId": "extension-runtime",
+  "activeFeatureId": "e2e-hardening",
   "activePlanPath": null,
   "acceptanceCriteria": [
-    "SW rejects unauthorized opt-in bypass, spoofed source flags, Content Script credential requests, stale/replayed/cross-tab Calendar writes, and keeps Automatic Detection OFF until explicit consent is granted",
-    "Multi-tab duplicate detections deduplicate to 1 Gemini call, shared rate limiter counts all HTTP attempts including retries, and safe consent revocation/data wipe discards stale in-flight responses via wipeGeneration",
-    "Context Menu fallback and Popup Manual Input failsafe (with session draft recovery) work end-to-end when ZaloDomAdapter fails, and local history/watched chats/credentials deletion works cleanly"
+    "End-to-end offline fixture integration suite verifies automatic, context_menu, and manual_input flows including failure and recovery paths",
+    "MV3 security audit asserts least-privilege manifest, CSP, TRUSTED_CONTEXTS isolation, and zero bundled secrets",
+    "Synthetic 30-50 case Vietnamese golden suite runs deterministically offline and real Chrome MV3 unpacked verification results are documented honestly"
   ],
-  "nextEligibleFeatureId": "extension-runtime",
-  "blockedFeatures": [
-    {
-      "featureId": "e2e-hardening",
-      "unresolvedDependencies": [
-        "extension-runtime"
-      ]
-    }
-  ],
+  "nextEligibleFeatureId": "e2e-hardening",
+  "blockedFeatures": [],
   "essentialFiles": [
     "AGENTS.md",
     "ANTIGRAVITY.md",

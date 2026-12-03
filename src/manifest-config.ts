@@ -3,6 +3,7 @@ import { z } from "zod";
 export const REQUIRED_PERMISSIONS = [
   "storage",
   "identity",
+  "identity.email",
   "contextMenus"
 ] as const;
 

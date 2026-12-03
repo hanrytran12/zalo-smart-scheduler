@@ -10,7 +10,7 @@ const OAUTH_REVOKE_URL = `${APPROVED_HOST_ORIGINS.googleOAuthRevoke}/revoke`;
 export type CalendarFetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 export interface ChromeIdentityPort {
-  getAuthToken(details: { readonly interactive: boolean }): Promise<string | null>;
+  getAuthToken(details: { readonly interactive: boolean; readonly accountId?: string }): Promise<string | null>;
   removeCachedAuthToken(details: { readonly token: string }): Promise<void>;
 }
 
@@ -42,9 +42,9 @@ export class CalendarOAuthClient {
     this.revokeTimeoutMs = normalizeCalendarTimeoutMs(deps.revokeTimeoutMs);
   }
 
-  async getToken(interactive: boolean): Promise<string | null> {
+  async getToken(interactive: boolean, accountId?: string): Promise<string | null> {
     try {
-      const token = await this.identity.getAuthToken({ interactive });
+      const token = await this.identity.getAuthToken({ interactive, accountId });
       if (typeof token !== "string" || token.trim().length === 0) {
         return null;
       }
@@ -54,13 +54,13 @@ export class CalendarOAuthClient {
     }
   }
 
-  async refreshTokenOnce(staleToken: string): Promise<string | null> {
+  async refreshTokenOnce(staleToken: string, accountId?: string): Promise<string | null> {
     try {
       await this.identity.removeCachedAuthToken({ token: staleToken });
     } catch {
       // Proceed to silent token fetch even if cache removal throws.
     }
-    return this.getToken(false);
+    return this.getToken(false, accountId);
   }
 
   async revokeToken(token: string | null, signal?: AbortSignal): Promise<RevokeTokenResult> {

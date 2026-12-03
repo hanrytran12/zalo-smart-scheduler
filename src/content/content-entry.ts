@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
 import { EventDraftSchema, ExtractionSourceSchema } from "../domain/schemas.js";
 import { ContentRuntimeController, type ContentPushMessage, type ContentRuntimeMessenger } from "./content-controller.js";
+import { DEFAULT_ZALO_SELECTORS, extractActiveChatDescriptor } from "./dom-selectors.js";
 
 export const ZALO_WEB_ORIGIN = "https://chat.zalo.me";
 
@@ -34,16 +35,20 @@ export function bootstrapContentBaseline(currentOrigin: string): boolean {
 }
 
 export function isAuthorizedExtensionSender(
-  sender: { readonly id?: string; readonly tab?: unknown } | undefined,
+  sender: { readonly id?: string; readonly tab?: unknown } | undefined | null,
   runtimeId: string | undefined
 ): boolean {
   return (
     typeof runtimeId === "string" &&
     runtimeId.length > 0 &&
-    sender !== undefined &&
+    sender != null &&
     sender.id === runtimeId &&
     sender.tab === undefined
   );
+}
+
+export function isActiveChatContextQuery(raw: unknown): boolean {
+  return typeof raw === "object" && raw !== null && (raw as { type?: unknown }).type === "GET_ACTIVE_CHAT_CONTEXT";
 }
 
 export function parseContentPushMessage(raw: unknown): ContentPushMessage | null {
@@ -71,10 +76,20 @@ function createChromeRuntimeMessenger(): ContentRuntimeMessenger | null {
       });
     },
     onPushMessage(listener) {
-      const wrapped = (msg: unknown, sender: chrome.runtime.MessageSender): void => {
-        if (!isAuthorizedExtensionSender(sender, chrome.runtime.id)) return;
+      const wrapped = (
+        msg: unknown,
+        sender: chrome.runtime.MessageSender,
+        sendResponse: (reply?: unknown) => void
+      ): boolean | undefined => {
+        if (!isAuthorizedExtensionSender(sender, chrome.runtime.id)) return undefined;
+        if (isActiveChatContextQuery(msg)) {
+          const active = extractActiveChatDescriptor(document, DEFAULT_ZALO_SELECTORS);
+          sendResponse(active === null ? null : { chatId: active.chatId, label: active.label });
+          return false;
+        }
         const parsed = parseContentPushMessage(msg);
         if (parsed !== null) listener(parsed);
+        return undefined;
       };
       chrome.runtime.onMessage.addListener(wrapped);
       return () => {

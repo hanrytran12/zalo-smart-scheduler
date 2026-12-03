@@ -31,7 +31,7 @@ describe("initial-setup MV3 manifest baseline", () => {
     expect(manifest.permissions).toEqual([...REQUIRED_PERMISSIONS]);
     expect(manifest.permissions).not.toContain("tabs");
     expect(manifest.permissions).not.toContain("scripting");
-    expect(manifest.permissions).not.toContain("identity.email");
+    expect(manifest.permissions).toContain("identity.email");
     expect(manifest.permissions).not.toContain("unlimitedStorage");
     expect(manifest.host_permissions).toEqual([...REQUIRED_HOST_PERMISSIONS]);
     expect(manifest.host_permissions).toContain("https://oauth2.googleapis.com/*");

@@ -1,0 +1,122 @@
+{
+  "schemaVersion": "2.0.0",
+  "featureId": "extension-runtime",
+  "runId": "run-20261203200728-9116f2f4",
+  "iteration": 2,
+  "iterationId": "extension-runtime-iter-2",
+  "evaluatedAt": "2026-12-03T21:10:45.769Z",
+  "evaluatedBy": "evaluator",
+  "verdict": "FAIL",
+  "snapshotHash": "sha256:ac8cfcebfa732fbea3d5a8dd607b58b46e795ecb76d6b0acaae01765abf19015",
+  "gitHead": "416d667450c0d2c59d05c3b4e759f1de4749a1d7",
+  "reportPath": "evaluations/evaluation-report-extension-runtime-iter-2.md",
+  "evidenceQuality": "SPECIFIC",
+  "rubricScores": {
+    "buildCompile": 5,
+    "harnessCompleteness": 5,
+    "documentationQuality": 4,
+    "stateManagement": 2,
+    "verificationMechanisms": 3,
+    "scopeControl": 5,
+    "sessionLifecycle": 5,
+    "makerCheckerLoop": 5,
+    "evidenceQuality": 4
+  },
+  "commands": [
+    {
+      "command": "git rev-parse HEAD",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "416d667450c0d2c59d05c3b4e759f1de4749a1d7"
+    },
+    {
+      "command": "npx harness snapshot --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "sha256:ac8cfcebfa732fbea3d5a8dd607b58b46e795ecb76d6b0acaae01765abf19015, 194 files, matching HEAD."
+    },
+    {
+      "command": "npx harness scope-check --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "inScope=true, 27 checked paths, violations=[]"
+    },
+    {
+      "command": "npx harness verify --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "valid=true, issues=[], awaiting_review"
+    },
+    {
+      "command": "npm run check",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "tsc --noEmit, zero errors"
+    },
+    {
+      "command": "npm run build",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "157 modules, 0 warnings, 79.03 kB service worker and 133522-byte classic content entry"
+    },
+    {
+      "command": "npm test",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "24 files, 93 passed"
+    },
+    {
+      "command": "bash init.sh",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "27 passed, 0 failed, 1 optional lint skip"
+    },
+    {
+      "command": "bash tools/audit-harness.sh .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "35 passed, 0 failed"
+    },
+    {
+      "command": "bash tools/ci-verify.sh --static .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "12 passed, 0 failed"
+    },
+    {
+      "command": "bash tools/ci-verify.sh --state .",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "2 passed, 0 failed"
+    },
+    {
+      "command": "npx harness bootstrap --verify-only --json",
+      "exitCode": 0,
+      "status": "PASS",
+      "mandatory": true,
+      "summary": "27 passed, 0 failed, 1 optional lint skip"
+    }
+  ],
+  "automaticFailReasons": [],
+  "issues": {
+    "blocking": [
+      "B1. src/background/service-worker.ts:94 constructs the shipped Calendar client without an AccountIdentityProbe. src/calendar/account-resolver.ts:85 can only return verified from that port. Even a successful primary-calendar list and a valid OAuth token always leave Connect unverified. No new installation can directly save a Calendar event. Wire a trustworthy production identity path within the approved permission boundary and test the shipped composition. Ambiguous accounts must retain the fallback.",
+      "B2. src/background/orchestrator.ts:117 starts AUTH_CONNECT independently of reset and disconnect. src/calendar/calendar-client.ts:70 persists its binding after provider I/O without checking whether wipeGeneration or the current auth operation changed. An older connect overwrote the disconnected epoch after a completed factory reset. Guard auth-result persistence and stale responses against a later wipe or disconnect.",
+      "B3. src/background/scoped-wipe.ts:87 clears credentials and returns an empty unknownOutcomeWriteIds even for a persisted saving event. The subsequent disconnect at src/background/orchestrator.ts:160 changes that entry to abandoned_account_switch. Preserve pending external outcomes under the wipe locks, and surface the affected IDs. The existing lifecycle test exercises history first, hiding this distinct credentials-only failure."
+    ],
+    "nonBlocking": [
+      "N1. src/background/orchestrator.ts:136 broadcasts CLEAR_SUGGESTIONS to every Zalo tab when a single chat is disabled. src/content/content-controller.ts:115 clears the entire UI queue, including unrelated chats and explicit context-menu cards still retained by the service worker. Scope this UI invalidation to the affected automatic suggestions."
+    ]
+  }
+}

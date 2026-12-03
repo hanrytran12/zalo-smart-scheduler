@@ -169,13 +169,17 @@
         "Multi-tab duplicate detections deduplicate to 1 Gemini call, shared rate limiter counts all HTTP attempts including retries, and safe consent revocation/data wipe discards stale in-flight responses via wipeGeneration",
         "Context Menu fallback and Popup Manual Input failsafe (with session draft recovery) work end-to-end when ZaloDomAdapter fails, and local history/watched chats/credentials deletion works cleanly"
       ],
-      "status": "pending",
-      "evidencePath": null,
-      "evidence": null,
-      "testedAt": null,
-      "verifiedBy": null,
-      "verifiedAt": null,
-      "loopIterations": 0
+      "status": "pass",
+      "evidencePath": "evaluations/evaluation-report-extension-runtime-iter-3.md",
+      "evidence": "Iteration 3 resolved Iter-2 blocking issues B1-B3 within approved scope: (B1) added Chrome identity.email permission for primary profile ID only (never reading/storing/logging email) via getProfileAccountId and account-pinned chrome.identity.getAuthToken({ account: { id }, interactive }) in src/manifest-config.ts, src/calendar/{oauth-client,reconciler,calendar-client}.ts, and src/background/service-worker.ts, keeping Calendar Template URL fallback when ID or token is missing; (B2) added atomic L1->L2->L6 ConnectPrecondition / authOpSeq / wipeGeneration transaction commit guards in src/calendar/{write-ledger,calendar-client}.ts and CONFLICT_OR_STALE handling in src/background/orchestrator.ts so late connect responses after factory_reset, SET_CONSENT(false), credentials wipe, or AUTH_DISCONNECT never overwrite newer auth state and always return stale/unconnected; (B3) updated src/background/{scoped-wipe,orchestrator}.ts to lock L6_EVENT_WRITES on credentials-only wipe, preserve saving entries as unknown_external_outcome, return exact unknownOutcomeWriteIds, and pass connected accountIdHint to disconnect() revoke without overwriting unknown_external_outcome. N1 (scoping single-chat opt-out CLEAR_SUGGESTIONS across tabs) remains explicitly deferred to Feature 08 (src/content/content-controller.ts is outside extension-runtime scope). Verified 25 test files / 96/96 deterministic offline Vitest passing (including all 3 new regression tests in tests/extension-runtime-auth-wipe.test.ts), tsc --noEmit 0 errors, 2x vite build 0 warnings (deterministic dist/content/content-entry.js 133,522 bytes & dist/background/service-worker.js 83,303 bytes, built SW AUTH_CONNECT verified in fresh Node), bash init.sh (27/0), bash tools/audit-harness.sh . (35/0), bash tools/ci-verify.sh --static . & --state . (0 failed), npx harness scope-check --json (inScope: true, 0 violations), npx harness verify --json (valid: true), pure LF, 0 files >= 200 lines; real Chrome browser and live provider API calls remain NOT_RUN.",
+      "testedAt": "2026-12-03T21:34:24.791Z",
+      "verifiedBy": "evaluator",
+      "verifiedAt": "2026-12-03T21:39:32.881Z",
+      "loopIterations": 3,
+      "lastRunId": "run-20261203200728-9116f2f4",
+      "snapshotHash": "sha256:c8957da258d1763bb0ecf97c78505d6db7d295ec37fbdfed81230ccfea80e844",
+      "evaluationRecordPath": "evaluations/evaluation-record-extension-runtime-iter-3.json",
+      "evaluatorNotes": "Independent PASS (iter 3, avg 4.89/5, min 4 on verificationMechanisms, evidence 5/SPECIFIC, 0 blocking issues): verified exact snapshot/git binding, all 12 mandatory checks (exit 0), 2x deterministic vite build (0 warnings), 96/96 offline tests across 25 files (including 17 extension-runtime tests), spotless static hygiene (max 198 lines, 0 CR, 0 any, 0 cycles), and fresh packaged dist/background/service-worker.js probes confirming Iter-2 B1 (identity.email primary profile ID pinning, zero email leakage, Template URL fallback), B2 (ConnectPrecondition/authOpSeq/wipeGeneration guards across reset/consent-revoke/credentials-wipe/disconnect/concurrent-connect), B3 (credentials-only wipe preserving unknown_external_outcome + terminal saved entries and revoking pinned token), boot reconciliation, and Context Menu guards. Non-blocking notes N1 (scope CLEAR_SUGGESTIONS on single-chat opt-out) and N2 (real Chrome unpacked MV3 & live provider APIs NOT_RUN offline) carried forward to Feature 08 (e2e-hardening)."
     },
     {
       "id": "e2e-hardening",
