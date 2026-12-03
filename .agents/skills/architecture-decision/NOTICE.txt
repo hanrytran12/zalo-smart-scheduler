@@ -1,0 +1,25 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/architecture-decision (architecture-decision)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/documentation-and-adrs/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Extracted and expanded ADR authoring, existing-convention matching, and
+   immutable ADR lifecycle management as an independent V1 skill per Gate A
+   Decision A3 (separate from technical-documentation).
+2. Added structured alternative-comparison trade-off matrix, reversibility
+   (two-way vs. one-way door) analysis, revisit triggers, and explicit human
+   Proposed -> Accepted confirmation gate.
+3. Stripped README/API/inline-comment sections (owned by technical-documentation)
+   and CLAUDE.md references; offloaded full templates to
+   references/adr-template-and-lifecycle.md; added Antigravity negative triggers
+   and Harness V2 non-interference boundaries.

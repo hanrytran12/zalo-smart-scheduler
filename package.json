@@ -1,0 +1,15 @@
+{
+  "name": "zalo-smart-scheduler",
+  "version": "1.0.0",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "devDependencies": {
+    "antigravity-harness": "github:hanrytran12/antigravity-harness"
+  }
+}

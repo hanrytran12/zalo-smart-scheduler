@@ -1,0 +1,23 @@
+AntiKit Component Notice — context-engineering
+==============================================
+
+Canonical Path: skills/ai-engineering/context-engineering/SKILL.md
+Implementation Strategy: ADAPT
+Upstream License: MIT (preserved verbatim in LICENSE.txt; not relicensed)
+
+Upstream Source:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/context-engineering/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Adapted upstream 353-line context-engineering guide into a concise Google
+   Antigravity KNOWLEDGE skill preserving attention-budget, positioning,
+   progressive-disclosure, tool-output pruning, and compaction principles.
+2. Replaced multi-provider instruction-file examples with Google Antigravity
+   AGENTS.md, .agents/skills/, and shared 20,000-token customization budget
+   guidance.
+3. Separated application-level LLM context allocation from coding-agent
+   workspace hygiene inside references/context-budget-and-hygiene.md and added
+   explicit Antigravity negative triggers and Harness V2 boundaries.

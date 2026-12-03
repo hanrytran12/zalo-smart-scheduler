@@ -1,0 +1,23 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/systematic-debugging (systematic-debugging)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source:
+- Repository: https://github.com/obra/superpowers
+- Source Path: skills/systematic-debugging/SKILL.md
+- Pinned Commit SHA: 22f0b463e7a5e579904dd6211a520321035526f7
+- Copyright: Copyright (c) 2025 Jesse Vincent
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Restructured the 283-line four-phase debugging process and 3-strike
+   architecture escalation gate into a concise Google Antigravity PROCESS skill.
+2. Stripped superpowers:* skill prefixes (superpowers:test-driven-development,
+   superpowers:verification-before-completion) and mapped cleanly to AntiKit
+   sibling skills (unit-testing, integration-testing, verification).
+3. Consolidated backward tracing, defense-in-depth, and condition-based waiting
+   into an explicit on-demand reference (references/debugging-techniques.md),
+   and added Antigravity negative triggers and Harness V2 scope boundaries.

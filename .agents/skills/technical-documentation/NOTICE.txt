@@ -1,0 +1,22 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/technical-documentation (technical-documentation)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/documentation-and-adrs/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Scoped strictly to technical documentation (READMEs, public API docs,
+   runbooks, append-only changelogs, inline why-comments, prose-integrity
+   review, and Git-backed drift detection), deferring Architecture Decision
+   Records to standalone architecture-decision per Gate A Decision A3.
+2. Stripped CLAUDE.md references (replaced with AGENTS.md / project rules),
+   offloaded templates and Git drift script to references/doc-templates-and-drift.md,
+   and added Antigravity negative triggers and Harness V2 boundaries.

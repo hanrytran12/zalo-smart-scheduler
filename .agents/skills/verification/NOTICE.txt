@@ -1,0 +1,23 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/verification (verification)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source:
+- Repository: https://github.com/obra/superpowers
+- Source Path: skills/verification-before-completion/SKILL.md
+- Pinned Commit SHA: 22f0b463e7a5e579904dd6211a520321035526f7
+- Copyright: Copyright (c) 2025 Jesse Vincent
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Reframed the upstream verification-before-completion discipline as a concise
+   Google Antigravity EVALUATION skill preserving the 5-step Gate Function,
+   evidence table, and anti-hedging rules.
+2. Added explicit Standalone vs. Antigravity Harness V2 authority separation so
+   this advisory skill never impersonates the independent Harness Evaluator or
+   bypasses npx harness gate.
+3. Stripped implicit commit/PR triggers, added Antigravity negative triggers,
+   and offloaded multi-check templates to references/verification-matrix.md.

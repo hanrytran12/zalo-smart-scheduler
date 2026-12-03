@@ -1,0 +1,33 @@
+AntiKit Component Notice — security-review
+==========================================
+
+Canonical Path: skills/security/security-review/SKILL.md
+Shared Bundles: security (canonical owner), core (shared reference; zero duplicate directory)
+Implementation Strategy: ADAPT
+Upstream Licenses: MIT and Apache-2.0 (both preserved verbatim in LICENSE.txt; not relicensed)
+
+Upstream Source 1:
+- Repository: https://github.com/github/awesome-copilot
+- Source Path: skills/security-review/SKILL.md
+- Pinned Commit SHA: 248b8a4c2574212218cf6b219c9d8c6eca1eefca
+- License: MIT
+- Copyright: Copyright GitHub, Inc.
+
+Upstream Source 2:
+- Repository: https://github.com/openai/skills
+- Source Path: skills/.curated/security-best-practices/SKILL.md
+- Pinned Commit SHA: 49f948faa9258a0c61caceaf225e179651397431
+- License: Apache-2.0 (per-skill LICENSE.txt verified at pinned commit)
+- Attribution: OpenAI Skills Contributors (openai/skills)
+
+Apache-2.0 Section 4(b) Prominent Modification Notice & Summary of AntiKit Changes (2026-12-03):
+AntiKit modified and synthesized material derived from the above upstream files:
+1. Stripped platform-specific slash commands and vendor agent wording.
+2. Combined cross-file source-to-sink data-flow analysis, self-verification
+   false-positive filtering, practical local-TLS/Secure-cookie guidance,
+   severity/confidence taxonomy, and read-only human-approval patch proposals
+   into a single canonical Google Antigravity EVALUATION skill.
+3. Added explicit Antigravity negative triggers (excluding code-review,
+   authentication-authorization, and browser-extension-security), Harness V2
+   non-bypass rules, and offloaded checklists/report templates to
+   references/dataflow-and-vuln-checklist.md.

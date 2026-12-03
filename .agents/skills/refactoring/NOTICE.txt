@@ -1,0 +1,23 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/refactoring (refactoring)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/code-simplification/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Condensed the 331-line upstream simplification guide into a concise Google
+   Antigravity PROCESS skill preserving exact behavior, Chesterton's Fence,
+   incremental verification, and the 500-line automation threshold.
+2. Stripped CLAUDE.md references (replaced with AGENTS.md/project conventions)
+   and per-step automatic git commit instructions.
+3. Offloaded structural signal-to-move tables and TS/Python/React examples to
+   references/simplification-patterns.md (adding the critical try/catch await
+   caveat), and added Antigravity negative triggers and Harness V2 scope limits.

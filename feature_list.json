@@ -1,0 +1,26 @@
+{
+  "schemaVersion": "2.0.0",
+  "project": "zalo-smart-scheduler",
+  "description": "zalo-smart-scheduler feature roadmap governed by Antigravity Harness V2.",
+  "features": [
+    {
+      "id": "initial-setup",
+      "name": "Initial Project Setup",
+      "description": "Configure verification scripts, product/architecture docs, and baseline checks for zalo-smart-scheduler.",
+      "priority": "P0",
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "package.json defines passing non-placeholder check and test scripts",
+        "docs/PRODUCT.md and docs/ARCHITECTURE.md reflect the real application architecture and scope",
+        "bash init.sh, bash tools/audit-harness.sh ., and npx harness verify --json exit 0"
+      ],
+      "status": "pending",
+      "evidencePath": null,
+      "evidence": null,
+      "testedAt": null,
+      "verifiedBy": null,
+      "verifiedAt": null,
+      "loopIterations": 0
+    }
+  ]
+}

@@ -1,0 +1,316 @@
+{
+  "schemaVersion": "1.0.0",
+  "toolkitName": "antikit",
+  "toolkitVersion": "0.1.0",
+  "profile": "harness",
+  "installRoot": ".agents/skills",
+  "installedBundles": [
+    "ai-engineering",
+    "backend",
+    "browser-extension",
+    "core",
+    "frontend",
+    "security",
+    "testing"
+  ],
+  "skills": {
+    "architecture-decision": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/architecture-decision/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "NOTICE.txt": "sha256:9c5096681d8e6d8e84226679fa1f22382002111a298c0c3fa75b8b033dcf673e",
+        "references/adr-template-and-lifecycle.md": "sha256:8b9f5b31a523421a5af283510358af24d2cde7ade59fc30747714cb0445bf792",
+        "SKILL.md": "sha256:579577788b803ad95f2f8109e99dc00a30bcd0f17e548de90548c328ead52aef"
+      }
+    },
+    "authentication-authorization": {
+      "version": "0.1.0",
+      "ownerBundle": "backend",
+      "canonicalPath": "skills/backend/authentication-authorization/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/oauth21-sessions-and-bola.md": "sha256:d17f91e76d77e22a2a4754b6930b0b94339ca760c0d7efa4af75e02e4b4b4dc6",
+        "SKILL.md": "sha256:cecf539d2417bc60c8a54149c5bc858a22c16728ac24d611588f3f0e398f49b0"
+      }
+    },
+    "browser-extension-development": {
+      "version": "0.1.0",
+      "ownerBundle": "browser-extension",
+      "canonicalPath": "skills/browser-extension/browser-extension-development/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/content-scripts-and-dom.md": "sha256:340858545102a3c2d6070d61f6ee444acf563b02e298335bfe86dccc3c1b2731",
+        "references/messaging-and-storage.md": "sha256:61d2cc0b4aae8f713d86c4abc0154e9b2a965a31b7f98b4a32effd31061a609e",
+        "references/service-worker-lifecycle.md": "sha256:570a593c28c06f2ec6b71139faea33739f6bdd665618523639dd37854e85036c",
+        "SKILL.md": "sha256:e09e4057c303cfb21bb6ac3eb33384e1454cb9a52bc3fdefd6ca9f6267090570"
+      }
+    },
+    "browser-extension-security": {
+      "version": "0.1.0",
+      "ownerBundle": "browser-extension",
+      "canonicalPath": "skills/browser-extension/browser-extension-security/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/mv3-security-audit-checklist.md": "sha256:b43c16eb0736fd66d2753aad7efc4e7b8fd85a63878ca8a02220597e68007378",
+        "SKILL.md": "sha256:091e8349fffc5033b5f0cd19b552bf2653c026ad4fc56c3a3a8b438f3cce24ee"
+      }
+    },
+    "code-review": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/code-review/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "NOTICE.txt": "sha256:6fa87ea5d80c75b56e8d428f8b62d140550a81eb8c5cd507149221106513b184",
+        "references/review-checklist-and-remedies.md": "sha256:6e795eba3716592ea1b6f02b8f8f606b69bf4e16e1533e6c946d2b6af734c5ca",
+        "SKILL.md": "sha256:ec63b66b04d0f08e4c468902bc1ea4c0ffcaacb7cdef1ad4ad18da46cb9ea607"
+      }
+    },
+    "context-engineering": {
+      "version": "0.1.0",
+      "ownerBundle": "ai-engineering",
+      "canonicalPath": "skills/ai-engineering/context-engineering/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "NOTICE.txt": "sha256:ff79ec8eb4771db3813303d2ea12f98c168c041c251f06cf5926366e1bcc493a",
+        "references/context-budget-and-hygiene.md": "sha256:c1495440e698d054754f09a6f9a8b238c644502ae1473a5be4e6a86ec17882ed",
+        "SKILL.md": "sha256:7b713f71e9520b15855b1ea5adcc590f4c0832aa641cdbb9ecddf915d816a71f"
+      }
+    },
+    "fastapi": {
+      "version": "0.1.0",
+      "ownerBundle": "backend",
+      "canonicalPath": "skills/backend/fastapi/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/async-lifespan-and-db.md": "sha256:76693cd0a280eff9e9a412616ad5884d0d9ea951771d530dc652acdeee890a8e",
+        "references/testing-security-and-errors.md": "sha256:f454b6daf01bcc9be8a79e03417e7f1ff21e70ba5adcb8008562afab78666386",
+        "SKILL.md": "sha256:6d9d55fcfcee3b8ba0759ffe9dc2362a0641a82e4bbc39631a83c74ceb898887"
+      }
+    },
+    "implementation-planning": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/implementation-planning/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:a8a930dce604d9ba503a1016924a6847ce951001eb91d88e18db2ead80b9835e",
+        "NOTICE.txt": "sha256:08a7f03838c6335df9b0032b703cf3d3f33be3834b310e4cf02f8d91e9d0e528",
+        "references/plan-and-task-templates.md": "sha256:7d548f0d26284d49a78d27abac1bd004c9f0aeb7c21fa4beeff1127f15ad83b2",
+        "SKILL.md": "sha256:70442c04d290889e9dbd9a7b421267ca78d8fc199076864dccb53c0fa794d3c9"
+      }
+    },
+    "integration-testing": {
+      "version": "0.1.0",
+      "ownerBundle": "testing",
+      "canonicalPath": "skills/testing/integration-testing/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/isolation-and-failure-injection.md": "sha256:21bf4708a3733c221f121484458d4969222295b9218748486eaf812496d9b67a",
+        "SKILL.md": "sha256:e719a9650494630447f78bc09a0e47361b91685b53ab7076d56e53f43baa4e38"
+      }
+    },
+    "llm-evaluation": {
+      "version": "0.1.0",
+      "ownerBundle": "ai-engineering",
+      "canonicalPath": "skills/ai-engineering/llm-evaluation/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/rubrics-and-ab-harness.md": "sha256:2704df849f21520ce70a767cc82b416a82abec618b724477d0f203f5a12233ca",
+        "SKILL.md": "sha256:31c9dccb93567e2ade67e68de1e74aada824508d0c07fbb962581925964937ae"
+      }
+    },
+    "llm-integration": {
+      "version": "0.1.0",
+      "ownerBundle": "ai-engineering",
+      "canonicalPath": "skills/ai-engineering/llm-integration/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/resilience-and-streaming.md": "sha256:395195cf834cb8c52da87fe37c304093ef6daf290155963ab2f545f6409a945f",
+        "SKILL.md": "sha256:08419a459c3526b6bf4db3325e3b4893e739b96cb74e77325ab6a3bfff3d677d"
+      }
+    },
+    "project-ideation": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/project-ideation/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:9ac8e9c28d797fe050beb9c4bf1bfef994d5a286093d325c419845274ae0d179",
+        "NOTICE.txt": "sha256:81707370f67e30397034bf6d269b8c2320728eaa18ea3cfbae00eee4b7511ccc",
+        "references/ideation-artifact-templates.md": "sha256:a71054cee836e013809e0c9ab0e1e8e290472bcd85fb0b659c7063f09c97c1f3",
+        "SKILL.md": "sha256:0b3cb5f0e9dd1c16e091572b47e0034eb688b7a233ada72574ba35648cc3db64"
+      }
+    },
+    "prompt-engineering": {
+      "version": "0.1.0",
+      "ownerBundle": "ai-engineering",
+      "canonicalPath": "skills/ai-engineering/prompt-engineering/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/prompt-patterns-and-defense.md": "sha256:c2530ab2ee78dfb7aa41b0c241a9773b8f4644d7511a3a5a1f56ba350098ad34",
+        "SKILL.md": "sha256:84f1ea0112e79809fae1d9cde442a9ef8cf91c91d2aa53bde78c3a4e1b1f079c"
+      }
+    },
+    "react": {
+      "version": "0.1.0",
+      "ownerBundle": "frontend",
+      "canonicalPath": "skills/frontend/react/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/composition.md": "sha256:bde624d0d1e48b6321b12ef80a87e334a78c3bdccc9508473e1ca38a9d880f32",
+        "references/hooks-and-rendering.md": "sha256:eddf2786d0e71ef6ee787a0122a2d26054453f34d374e88485e9cfd73f3d3b00",
+        "SKILL.md": "sha256:876a01d96fb3a48849f319a23cc58e1b0b2ed8956f4cdfcbf600daf06f68271b"
+      }
+    },
+    "refactoring": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/refactoring/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "NOTICE.txt": "sha256:ceb09320e03daa53b91c0ab5f8be7fe266b19970c766d6d2a00020b886708726",
+        "references/simplification-patterns.md": "sha256:90abe4842995d4b66ae0357fa309cc1b479dcbe149d1000c87da6a98f1039d23",
+        "SKILL.md": "sha256:3d70eeef4a901549624c03277ffb89108c3e76b53568400bfd0ff6bd9d4bdfbb"
+      }
+    },
+    "requirement-analysis": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/requirement-analysis/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "NOTICE.txt": "sha256:af277bd05f47632794a0475ac4750d68f42e9c144da97838151356e27400a8f6",
+        "references/spec-and-delta-templates.md": "sha256:fb229736ab28d09e01206990da2c3871e7cca454d2e9c615c5a089fc4d77aa72",
+        "SKILL.md": "sha256:b50962718207a961739e4e46595ba95075a17301ebff29e2e8d3c636f9568e73"
+      }
+    },
+    "rest-api-design": {
+      "version": "0.1.0",
+      "ownerBundle": "backend",
+      "canonicalPath": "skills/backend/rest-api-design/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "NOTICE.txt": "sha256:9109bfa34dd58d96056fa10a556b5c15b475c32aeff470a9b68cfc11811be0fc",
+        "references/idempotency-pagination-and-errors.md": "sha256:03e63f16170f7da9e921b274eee2c4169c72e8f5c748b77a45bfbb21a1e2e808",
+        "SKILL.md": "sha256:7084b5538c8d143b7402fc5fb35b95730ec2cdad543d37e0d83a00fc6302b80d"
+      }
+    },
+    "security-review": {
+      "version": "0.1.0",
+      "ownerBundle": "security",
+      "canonicalPath": "skills/security/security-review/SKILL.md",
+      "licenseSpdx": "MIT / Apache-2.0",
+      "files": {
+        "LICENSE.txt": "sha256:78dc56740c2d8994bfa38d11b9cc1b03d162580e44444341e76016882c8aa133",
+        "NOTICE.txt": "sha256:be346a9c227373b423b6f2434421fccb287e206d726f8081f01e9ee6929e5a74",
+        "references/dataflow-and-vuln-checklist.md": "sha256:5d0615fb7628693da2f101adbe5009f3dd1612a801960821ab7bb6d11f282fc2",
+        "SKILL.md": "sha256:6609df3aaabaecceaebf92b056750d99a23adbd64a50a91e235afbcdb72dfcd1"
+      }
+    },
+    "structured-output": {
+      "version": "0.1.0",
+      "ownerBundle": "ai-engineering",
+      "canonicalPath": "skills/ai-engineering/structured-output/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/validation-retry-and-evolution.md": "sha256:a55e39211bea019631e5311a3d0d5be0eecdfb61d8af187b531b5414e0c906cf",
+        "SKILL.md": "sha256:9d9780e5726aed3705354cab1b0a89d9f22130620d9b45a28ed2cc1156dd7d46"
+      }
+    },
+    "system-design": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/system-design/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/architecture-tradeoff-checklist.md": "sha256:acda82b5c80e21d46fdd82957913c7c748583f9d7a1a232cae13cdcb0a79ec15",
+        "SKILL.md": "sha256:f82668cabab1fcc4b5f3135cec5dff86a0efbf9188af23c10d634b68ec935e8d"
+      }
+    },
+    "systematic-debugging": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/systematic-debugging/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "NOTICE.txt": "sha256:1e9d23b0b3c8e154357b93aa69c70b538de52524ce0a4698d3336dab68eb21cd",
+        "references/debugging-techniques.md": "sha256:801486ad9c9b6e865f3ba8510b08bb1579bd77a3ab515613bc057782cd6bcb64",
+        "SKILL.md": "sha256:800af102ca320a5efb0553c53a52fdbbc9b538198706009d0493d7c84f1c0eb9"
+      }
+    },
+    "technical-documentation": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/technical-documentation/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:6f202f8bd568cd730dbb2b0d1f8e243bc74c2fa1f64dbce9b2c7ea08bd5c9fd7",
+        "NOTICE.txt": "sha256:a7cfe396db19c14208fc7544102c421c1b03769bf12303fa1f5930d7446abf7b",
+        "references/doc-templates-and-drift.md": "sha256:23ca079661fd95d17fb7a6c78cbfdbc3ac5f7e6441ccfdbba2d4dea4405d09a5",
+        "SKILL.md": "sha256:bd83c1f61e32d8b8adffe72ac1830e5fc8cc6a8871a03bd73efd2a35f84fc5ee"
+      }
+    },
+    "technical-research": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/technical-research/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/source-audit-template.md": "sha256:c1e1a23f7e8589f24974b3957a3e31cfc9a4f37e44340cad3ca06053ab4abb3a",
+        "SKILL.md": "sha256:d36b74a1e64e6a5bc24bb2c077efd02084cfb4904cabfb781f6713c28ace7019"
+      }
+    },
+    "testing-strategy": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/testing-strategy/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/regression-and-flakiness.md": "sha256:f224d67b0a49b332a1e40b53abb56a7c161103965b86b05a7c4d181f96435222",
+        "SKILL.md": "sha256:53b1a1f9e81a404516b398d2dd37227268f0b6ade01eabd2fcb6e731d226930b"
+      }
+    },
+    "typescript": {
+      "version": "0.1.0",
+      "ownerBundle": "frontend",
+      "canonicalPath": "skills/frontend/typescript/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/tsconfig-narrowing-and-esm.md": "sha256:3a94ce217deddec06e67ce2e74cd8598a19a9ed59537854f91d6e8efde1e959a",
+        "SKILL.md": "sha256:58e702e0cbdacb116d45472d670122fe7bc8776a6f7bad8d2555d914caab2d0e"
+      }
+    },
+    "unit-testing": {
+      "version": "0.1.0",
+      "ownerBundle": "testing",
+      "canonicalPath": "skills/testing/unit-testing/SKILL.md",
+      "licenseSpdx": "Apache-2.0",
+      "files": {
+        "references/fakes-boundaries-and-idioms.md": "sha256:30ad929f545d6453183b02318dedbf315dab111bf0aafd8d297883dae951dfc6",
+        "SKILL.md": "sha256:8eeaa88a8ad096655bfcc48e634cefde0f7e8811a52cdf9b5ac3d2d8f83c2def"
+      }
+    },
+    "verification": {
+      "version": "0.1.0",
+      "ownerBundle": "core",
+      "canonicalPath": "skills/core/verification/SKILL.md",
+      "licenseSpdx": "MIT",
+      "files": {
+        "LICENSE.txt": "sha256:a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+        "NOTICE.txt": "sha256:ec5188b585c5d8d1ab50b8cc83f791115c3aa23db69e2b42fb9cffea24f7bf50",
+        "references/verification-matrix.md": "sha256:f30eb2d72f0937ea1ad87e11799c2a9a0b0e6414355573b2d6d5ade35def9198",
+        "SKILL.md": "sha256:9d6506b9ff6014a16a79ad772f879f96befade60049eb644bc3c832b081b36a3"
+      }
+    }
+  }
+}

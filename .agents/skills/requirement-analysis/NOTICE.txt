@@ -1,0 +1,24 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/requirement-analysis (requirement-analysis)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/spec-driven-development/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Scoped strictly to requirements analysis, capability maps, testable
+   acceptance criteria, Out-of-Scope/Deferred boundaries, and delta specs.
+2. Stripped downstream /build commands, tasks/plan.md orchestration hooks,
+   and cross-references to ClaudeKit/external skills (incremental-implementation,
+   test-driven-development).
+3. Added Antigravity negative triggers separating requirement-analysis from
+   project-ideation, system-design, and implementation-planning, offloaded full
+   templates to references/spec-and-delta-templates.md, and added Harness V2
+   non-interference boundaries.

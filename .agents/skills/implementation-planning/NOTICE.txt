@@ -1,0 +1,31 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/implementation-planning (implementation-planning)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source 1:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/planning-and-task-breakdown/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+- License: MIT
+
+Upstream Source 2:
+- Repository: https://github.com/obra/superpowers
+- Source Path: skills/writing-plans/SKILL.md
+- Pinned Commit SHA: 22f0b463e7a5e579904dd6211a520321035526f7
+- Copyright: Copyright (c) 2025 Jesse Vincent
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Synthesized dependency-graph ordering, vertical slicing, task sizing,
+   interface contracts, global constraints, review-focus edge cases, and
+   self-review checklists into a concise Google Antigravity PROCESS skill.
+2. Stripped superpowers:* orchestration hooks (subagent-driven-development,
+   executing-plans, using-git-worktrees), docs/superpowers/plans/ path locks,
+   /build CLI assumptions, CLAUDE.md references, and automatic git commits.
+3. Added dual-profile support (Standalone vs. Harness V2 plans/<feature-id>.md),
+   progressive reference disclosure (references/plan-and-task-templates.md),
+   and explicit Antigravity negative triggers.

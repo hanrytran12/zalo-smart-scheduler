@@ -1,0 +1,27 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/code-review (code-review)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/code-review-and-quality/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Restructured the 402-line upstream five-axis review guide into a concise
+   Google Antigravity EVALUATION skill with explicit negative triggers and
+   progressive reference disclosure (references/review-checklist-and-remedies.md).
+2. Enforced a strict read-only review boundary (replacing upstream in-place
+   code mutation testing with analytical branch-regression auditing so reviewers
+   never modify application or test files).
+3. Stripped external sibling skill references (constraint-driven-development,
+   security-and-hardening, performance-optimization, references/shared/*) and
+   human-team 1-business-day SLA policies.
+4. Added explicit Antigravity Harness V2 Maker-Checker separation prohibiting
+   reviewers from self-authorizing feature_list.json status='pass' or issuing
+   official harness gate verdicts.

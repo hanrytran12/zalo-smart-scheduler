@@ -1,0 +1,33 @@
+AntiKit Component Attribution and Modification Notice
+Component: skills/core/project-ideation (project-ideation)
+Strategy: ADAPT (UPSTREAM_ADAPTED)
+Applicable Upstream License: MIT (see sibling LICENSE.txt; original AntiKit
+additions licensed under Apache-2.0 per root LICENSE without relicensing
+upstream MIT material)
+
+Upstream Source 1:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/idea-refine/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+- License: MIT
+
+Upstream Source 2:
+- Repository: https://github.com/obra/superpowers
+- Source Path: skills/brainstorming/SKILL.md
+- Pinned Commit SHA: 22f0b463e7a5e579904dd6211a520321035526f7
+- Copyright: Copyright (c) 2025 Jesse Vincent
+- License: MIT
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Synthesized divergent/convergent ideation, assumption surfacing, Not Doing
+   scoping, codebase-first recon, spike/POC planning, and approval-before-code
+   discipline into one model-agnostic Google Antigravity PROCESS skill.
+2. Stripped Claude-specific and Superpowers-specific dependencies:
+   AskUserQuestion tool calls, $ARGUMENTS variable, scripts/idea-refine.sh,
+   docs/superpowers/specs/ auto-commits, superpowers:writing-plans handoff,
+   and visual-companion browser server / telemetry references.
+3. Added explicit Lightweight and Comprehensive modes, decision tracking,
+   risk register, feasibility analysis, Antigravity negative triggers,
+   progressive reference disclosure (references/ideation-artifact-templates.md),
+   and Antigravity Harness V2 non-interference boundaries.

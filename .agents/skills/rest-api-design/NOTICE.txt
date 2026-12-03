@@ -1,0 +1,23 @@
+AntiKit Component Notice — rest-api-design
+==========================================
+
+Canonical Path: skills/backend/rest-api-design/SKILL.md
+Implementation Strategy: ADAPT
+Upstream License: MIT (preserved verbatim in LICENSE.txt; not relicensed)
+
+Upstream Source:
+- Repository: https://github.com/addyosmani/agent-skills
+- Source Path: skills/api-and-interface-design/SKILL.md
+- Pinned Commit SHA: e997ac5b9a74eab332d5e9793bb38a38c8cfdd74
+- Copyright: Copyright (c) 2025 Addy Osmani
+
+Summary of AntiKit Modifications (2026-12-03):
+1. Scoped strictly to language-agnostic HTTP/REST API and OpenAPI 3.1 design
+   (Hyrum's Law, One-Version Rule, uniform RFC 9457 error envelopes, boundary
+   validation, pagination, and atomic Idempotency-Key enforcement).
+2. Removed GraphQL/gRPC guidance and TypeScript-specific interface snippets
+   (owned by skills/frontend/typescript/) and added explicit Antigravity
+   negative triggers.
+3. Offloaded atomic idempotency protocol, cursor-vs-offset pagination matrix,
+   and RFC 9457 error envelope templates to
+   references/idempotency-pagination-and-errors.md.
