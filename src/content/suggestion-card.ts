@@ -1,7 +1,7 @@
 import type { CompleteEventDraft } from "../domain/schemas.js";
 import {
   appendAmbiguityBanner, appendStatusAndSafeLink, CARD_HOST_ID, CARD_STYLES,
-  createActionButton, createCardHeader, createLabeledInput
+  createActionButton, createCardHeader, createLabeledInput, createSnippetBlock
 } from "./card-dom.js";
 import {
   buildCompleteDraftFromEdits, extractInitialEditValues,
@@ -140,9 +140,11 @@ export class SuggestionCardController {
     card.setAttribute("data-suggestion-id", item.suggestionId);
     card.appendChild(createCardHeader(this.doc, this.queue.getCounterLabel(), this.queue.getSize() > 1, (e) => { this.handleUserAction("prev", e); }, (e) => { this.handleUserAction("next", e); }));
 
+    const body = this.doc.createElement("div");
+    body.className = "body";
     const edits = this.getEditsFor(item);
     const showConfirm = this.requiresAmbiguityResolution(item) && buildCompleteDraftFromEdits(item.draft, edits, this.fallbackOffset).ok;
-    appendAmbiguityBanner(this.doc, card, item, showConfirm, (e) => { this.handleUserAction("confirm-ambiguity", e); });
+    appendAmbiguityBanner(this.doc, body, item, showConfirm, (e) => { this.handleUserAction("confirm-ambiguity", e); });
 
     const makeField = (key: keyof DraftEditValues, label: string, type: string): HTMLDivElement =>
       createLabeledInput(this.doc, key, label, type, edits[key], (val) => {
@@ -156,14 +158,9 @@ export class SuggestionCardController {
     const timeRow = this.doc.createElement("div");
     timeRow.className = "row";
     timeRow.append(makeField("startTime", "Bắt đầu", "time"), makeField("endTime", "Kết thúc", "time"));
-    card.append(makeField("title", "Tiêu đề", "text"), makeField("date", "Ngày", "date"), timeRow, makeField("location", "Địa điểm", "text"));
-
-    const snip = this.doc.createElement("div");
-    snip.className = "snip";
-    snip.setAttribute("data-role", "snippet");
-    snip.textContent = item.draft.sourceSnippet;
-    card.appendChild(snip);
-    appendStatusAndSafeLink(this.doc, card, item);
+    body.append(makeField("title", "Tiêu đề", "text"), makeField("date", "Ngày", "date"), timeRow, makeField("location", "Địa điểm", "text"));
+    body.appendChild(createSnippetBlock(this.doc, item.draft.sourceSnippet));
+    appendStatusAndSafeLink(this.doc, body, item);
 
     const acts = this.doc.createElement("div");
     acts.className = "acts";
@@ -173,7 +170,8 @@ export class SuggestionCardController {
     });
     this.saveBtnEl = saveBtn;
     acts.append(dismissBtn, saveBtn);
-    card.appendChild(acts);
+    body.appendChild(acts);
+    card.appendChild(body);
     this.containerEl.appendChild(card);
   }
 }

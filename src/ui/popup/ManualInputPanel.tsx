@@ -1,13 +1,11 @@
 import { useEffect, useState } from "react";
 import type { ContentCalendarSaveReply, ContentExtractionReply } from "../../content/content-controller.js";
 import {
-  buildCompleteDraftFromEdits,
-  extractInitialEditValues,
-  getLocalIsoOffset,
-  type DraftEditValues
+  buildCompleteDraftFromEdits, extractInitialEditValues, getLocalIsoOffset, type DraftEditValues
 } from "../../content/suggestion-queue.js";
 import { isAllowedCalendarLinkUrl } from "../../domain/endpoint-allowlist.js";
 import type { EventDraft } from "../../domain/schemas.js";
+import { SparkEditIcon } from "../shared/Icons.js";
 import type { ExtensionUiBridge } from "../shared/runtime-bridge.js";
 
 export interface ManualInputPanelProps {
@@ -42,47 +40,33 @@ export function ManualInputPanel({ bridge, consentGranted, fallbackOffset }: Man
 
   useEffect(() => {
     let ignore = false;
-    void bridge.readManualDraft().then((restored) => {
-      if (!ignore && restored.length > 0) setText(restored);
-    }).catch(() => undefined);
+    void bridge.readManualDraft().then((restored) => { if (!ignore && restored.length > 0) setText(restored); }).catch(() => undefined);
     return () => { ignore = true; };
   }, [bridge]);
 
-  const handleTextChange = (nextText: string): void => {
-    setText(nextText);
-    void bridge.saveManualDraft(nextText).catch(() => undefined);
-  };
+  const handleTextChange = (nextText: string): void => { setText(nextText); void bridge.saveManualDraft(nextText).catch(() => undefined); };
 
   const handleExtract = async (): Promise<void> => {
     const trimmed = text.trim();
     if (trimmed.length === 0 || !consentGranted) return;
-    setBusy(true);
-    setStatusMessage(null);
-    setSafeCalendarLink(null);
+    setBusy(true); setStatusMessage(null); setSafeCalendarLink(null);
     try {
       const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh";
       const res = await bridge.sendMessage<ContentExtractionReply>({
         version: 1, type: "EXTRACT_MANUAL", requestId: `manual_${Date.now()}`,
         text: trimmed.slice(0, 1500), referenceTimeISO: nowReferenceIso(offset), timezone: tz
       });
-      if (!res.ok) {
-        setStatusMessage(res.error.message);
-        return;
-      }
+      if (!res.ok) { setStatusMessage(res.error.message); return; }
       if (res.data.status !== "suggested" || res.data.draft === undefined || res.data.suggestionId === undefined) {
         setStatusMessage("Không phát hiện lịch hẹn rõ ràng trong đoạn văn bản.");
         return;
       }
       setReview({
-        suggestionId: res.data.suggestionId,
-        draftRevision: res.data.draftRevision ?? 0,
-        draft: res.data.draft,
-        edits: extractInitialEditValues(res.data.draft),
+        suggestionId: res.data.suggestionId, draftRevision: res.data.draftRevision ?? 0,
+        draft: res.data.draft, edits: extractInitialEditValues(res.data.draft),
         ambiguityResolved: res.data.draft.status !== "ambiguous" || res.data.draft.missingFields.length === 0
       });
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   };
 
   const assembled = review !== null ? buildCompleteDraftFromEdits(review.draft, review.edits, offset) : null;
@@ -90,25 +74,19 @@ export function ManualInputPanel({ bridge, consentGranted, fallbackOffset }: Man
 
   const handleSave = async (): Promise<void> => {
     if (!canSave || review === null || assembled === null || !assembled.ok) return;
-    setBusy(true);
-    setStatusMessage(null);
+    setBusy(true); setStatusMessage(null);
     try {
       const res = await bridge.sendMessage<ContentCalendarSaveReply>({
-        version: 1, type: "CREATE_CALENDAR_EVENT",
-        suggestionId: review.suggestionId, draftRevision: review.draftRevision,
-        expectedChatId: null, draft: assembled.draft
+        version: 1, type: "CREATE_CALENDAR_EVENT", suggestionId: review.suggestionId,
+        draftRevision: review.draftRevision, expectedChatId: null, draft: assembled.draft
       });
-      if (!res.ok) {
-        setStatusMessage(res.error.message);
-        return;
-      }
+      if (!res.ok) { setStatusMessage(res.error.message); return; }
       if (res.data.saved !== false && !res.data.errorMessage) {
         setStatusMessage("Đã lưu sự kiện vào Google Calendar.");
         if (typeof res.data.htmlLink === "string" && isAllowedCalendarLinkUrl(res.data.htmlLink)) {
           setSafeCalendarLink({ url: res.data.htmlLink, label: "Mở sự kiện trên Google Calendar" });
         }
-        setReview(null);
-        setText("");
+        setReview(null); setText("");
         await bridge.clearManualDraft().catch(() => undefined);
         return;
       }
@@ -116,61 +94,55 @@ export function ManualInputPanel({ bridge, consentGranted, fallbackOffset }: Man
       if (typeof res.data.fallbackTemplateUrl === "string" && isAllowedCalendarLinkUrl(res.data.fallbackTemplateUrl)) {
         setSafeCalendarLink({ url: res.data.fallbackTemplateUrl, label: "Mở Google Calendar Template URL" });
       }
-    } finally {
-      setBusy(false);
-    }
+    } finally { setBusy(false); }
   };
 
   const updateEdit = (key: keyof DraftEditValues, value: string): void => {
     setReview((prev) => {
       if (prev === null) return null;
       const needsAmPm = prev.draft.missingFields.includes("amPm");
-      const resolvedByEdit = needsAmPm
-        ? key === "startTime" || key === "endTime"
-        : key === "startTime" || key === "endTime" || key === "date";
-      return {
-        ...prev,
-        edits: { ...prev.edits, [key]: value },
-        ambiguityResolved: prev.ambiguityResolved || resolvedByEdit
-      };
+      const resolvedByEdit = needsAmPm ? key === "startTime" || key === "endTime" : key === "startTime" || key === "endTime" || key === "date";
+      return { ...prev, edits: { ...prev.edits, [key]: value }, ambiguityResolved: prev.ambiguityResolved || resolvedByEdit };
     });
   };
 
   return (
-    <section aria-label="Nhập thủ công tạo lịch">
-      <h2>Nhập thủ công (Failsafe)</h2>
-      <label htmlFor="zss-manual-text">Dán đoạn tin nhắn Zalo cần tạo lịch</label>
-      <textarea
-        id="zss-manual-text" rows={3} maxLength={1500} value={text}
-        onChange={(e) => handleTextChange(e.target.value)}
-        placeholder="Ví dụ: Chiều mai 15h họp dự án tại phòng B2"
-      />
-      <button type="button" disabled={busy || !consentGranted || text.trim().length === 0} onClick={() => { void handleExtract(); }}>
-        {busy ? "Đang trích xuất..." : "Trích xuất lịch hẹn"}
-      </button>
+    <section className="zss-card" aria-label="Nhập thủ công tạo lịch">
+      <h2 className="zss-card-title"><SparkEditIcon />Nhập thủ công (Failsafe)</h2>
+      <div className="zss-field">
+        <label className="zss-label" htmlFor="zss-manual-text">Dán đoạn tin nhắn Zalo cần tạo lịch</label>
+        <textarea id="zss-manual-text" className="zss-textarea" rows={3} maxLength={1500} value={text} onChange={(e) => handleTextChange(e.target.value)} placeholder="Ví dụ: Chiều mai 15h họp dự án tại phòng B2" />
+      </div>
+      <div style={{ marginTop: "10px" }}>
+        <button className="zss-btn zss-btn-primary zss-btn-block" type="button" disabled={busy || !consentGranted || text.trim().length === 0} onClick={() => { void handleExtract(); }}>
+          {busy ? "Đang trích xuất..." : "Trích xuất lịch hẹn"}
+        </button>
+      </div>
 
       {review !== null && (
-        <div role="region" aria-label="Xem lại lịch hẹn">
+        <div className="zss-review-box" role="region" aria-label="Xem lại lịch hẹn">
           {review.draft.status === "ambiguous" && (
-            <p role="alert">{review.draft.ambiguityNote ?? "Thông tin thời gian chưa rõ"} ({review.draft.missingFields.join(", ")})</p>
+            <p className="zss-alert" role="alert">{review.draft.ambiguityNote ?? "Thông tin thời gian chưa rõ"} ({review.draft.missingFields.join(", ")})</p>
           )}
-          <label>Tiêu đề<input name="title" value={review.edits.title} onChange={(e) => updateEdit("title", e.target.value)} /></label>
-          <label>Ngày<input name="date" type="date" value={review.edits.date} onChange={(e) => updateEdit("date", e.target.value)} /></label>
-          <label>Bắt đầu<input name="startTime" type="time" value={review.edits.startTime} onChange={(e) => updateEdit("startTime", e.target.value)} /></label>
-          <label>Kết thúc<input name="endTime" type="time" value={review.edits.endTime} onChange={(e) => updateEdit("endTime", e.target.value)} /></label>
-          <label>Địa điểm<input name="location" value={review.edits.location} onChange={(e) => updateEdit("location", e.target.value)} /></label>
+          <label className="zss-field"><span className="zss-label">Tiêu đề</span><input className="zss-input" name="title" value={review.edits.title} onChange={(e) => updateEdit("title", e.target.value)} /></label>
+          <label className="zss-field"><span className="zss-label">Ngày</span><input className="zss-input" name="date" type="date" value={review.edits.date} onChange={(e) => updateEdit("date", e.target.value)} /></label>
+          <div className="zss-grid-2">
+            <label className="zss-field"><span className="zss-label">Bắt đầu</span><input className="zss-input" name="startTime" type="time" value={review.edits.startTime} onChange={(e) => updateEdit("startTime", e.target.value)} /></label>
+            <label className="zss-field"><span className="zss-label">Kết thúc</span><input className="zss-input" name="endTime" type="time" value={review.edits.endTime} onChange={(e) => updateEdit("endTime", e.target.value)} /></label>
+          </div>
+          <label className="zss-field"><span className="zss-label">Địa điểm</span><input className="zss-input" name="location" value={review.edits.location} onChange={(e) => updateEdit("location", e.target.value)} /></label>
           {!review.ambiguityResolved && assembled?.ok === true && (
-            <button type="button" onClick={() => setReview((p) => p === null ? null : { ...p, ambiguityResolved: true })}>
+            <button className="zss-btn zss-btn-secondary zss-btn-sm" type="button" onClick={() => setReview((p) => (p === null ? null : { ...p, ambiguityResolved: true }))}>
               Xác nhận giờ đã đúng
             </button>
           )}
-          <button type="button" disabled={!canSave} onClick={() => { void handleSave(); }}>Lưu Calendar</button>
+          <button className="zss-btn zss-btn-primary zss-btn-block" type="button" disabled={!canSave} onClick={() => { void handleSave(); }}>Lưu Calendar</button>
         </div>
       )}
 
-      {statusMessage !== null && <p role="status">{statusMessage}</p>}
+      {statusMessage !== null && <p className="zss-notice" style={{ marginTop: "10px" }} role="status">{statusMessage}</p>}
       {safeCalendarLink !== null && (
-        <a href={safeCalendarLink.url} target="_blank" rel="noopener noreferrer">{safeCalendarLink.label}</a>
+        <a className="zss-link-pill" href={safeCalendarLink.url} target="_blank" rel="noopener noreferrer">{safeCalendarLink.label}</a>
       )}
     </section>
   );

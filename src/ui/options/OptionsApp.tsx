@@ -1,17 +1,9 @@
 import { useEffect, useState } from "react";
 import { APPROVED_HOST_ORIGINS, assertAllowedGeminiEndpoint } from "../../domain/endpoint-allowlist.js";
 import type { PublicExtensionStatus } from "../../domain/messages.js";
-import {
-  DEFAULT_DURATION_MINUTES,
-  MAX_DEFAULT_DURATION_MINUTES,
-  MIN_DEFAULT_DURATION_MINUTES
-} from "../../domain/schemas.js";
-import {
-  GEMINI_PRIVACY_DISCLOSURE,
-  TERMS_VERSION,
-  type ExtensionUiBridge,
-  type SafeSettingsSummary
-} from "../shared/runtime-bridge.js";
+import { DEFAULT_DURATION_MINUTES, MAX_DEFAULT_DURATION_MINUTES, MIN_DEFAULT_DURATION_MINUTES } from "../../domain/schemas.js";
+import { BrandCalendarIcon, KeyIcon, ShieldIcon } from "../shared/Icons.js";
+import { GEMINI_PRIVACY_DISCLOSURE, TERMS_VERSION, type ExtensionUiBridge, type SafeSettingsSummary } from "../shared/runtime-bridge.js";
 
 export interface OptionsAppProps {
   readonly bridge: ExtensionUiBridge;
@@ -21,9 +13,7 @@ const DEFAULT_MODEL = "gemini-2.5-flash";
 
 export function OptionsApp({ bridge }: OptionsAppProps) {
   const [summary, setSummary] = useState<SafeSettingsSummary>({
-    hasGeminiKey: false,
-    model: DEFAULT_MODEL,
-    defaultDurationMinutes: DEFAULT_DURATION_MINUTES
+    hasGeminiKey: false, model: DEFAULT_MODEL, defaultDurationMinutes: DEFAULT_DURATION_MINUTES
   });
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [modelInput, setModelInput] = useState(DEFAULT_MODEL);
@@ -69,8 +59,7 @@ export function OptionsApp({ bridge }: OptionsAppProps) {
     try {
       const next = await bridge.updateSettings({
         ...(apiKeyInput.trim().length > 0 ? { geminiApiKey: apiKeyInput.trim() } : {}),
-        model: trimmedModel,
-        defaultDurationMinutes: duration
+        model: trimmedModel, defaultDurationMinutes: duration
       });
       setSummary(next);
       setApiKeyInput("");
@@ -92,20 +81,12 @@ export function OptionsApp({ bridge }: OptionsAppProps) {
   };
 
   const handleTestConnection = async (): Promise<void> => {
-    setTesting(true);
-    setNotice(null);
+    setTesting(true); setNotice(null);
     try {
-      const res = await bridge.sendMessage<{ readonly ok: boolean; readonly message?: string }>({
-        version: 1, type: "TEST_GEMINI_CONNECTION"
-      });
-      if (!res.ok) {
-        setNotice(res.error.message);
-      } else {
-        setNotice(res.data.ok ? "Kết nối Gemini API thành công." : (res.data.message ?? "Kiểm tra kết nối thất bại."));
-      }
-    } finally {
-      setTesting(false);
-    }
+      const res = await bridge.sendMessage<{ readonly ok: boolean; readonly message?: string }>({ version: 1, type: "TEST_GEMINI_CONNECTION" });
+      if (!res.ok) setNotice(res.error.message);
+      else setNotice(res.data.ok ? "Kết nối Gemini API thành công." : (res.data.message ?? "Kiểm tra kết nối thất bại."));
+    } finally { setTesting(false); }
   };
 
   const handleConsentToggle = async (granted: boolean): Promise<void> => {
@@ -133,44 +114,68 @@ export function OptionsApp({ bridge }: OptionsAppProps) {
   };
 
   return (
-    <main>
-      <h1>Zalo Smart Scheduler — Cài đặt BYOK</h1>
+    <main className="zss-options-page">
+      <header className="zss-options-hero">
+        <div className="zss-options-hero-top">
+          <span className="zss-hero-badge"><BrandCalendarIcon /></span>
+          <div>
+            <h1>Zalo Smart Scheduler — Cài đặt BYOK</h1>
+            <p className="zss-options-hero-sub">Quản lý khóa Gemini API cục bộ trong vùng cô lập TRUSTED_CONTEXTS</p>
+          </div>
+        </div>
+        <p className={summary.hasGeminiKey ? "zss-key-status-pill is-saved" : "zss-key-status-pill is-empty"}>
+          Trạng thái API Key: {summary.hasGeminiKey ? "Đã lưu (TRUSTED_CONTEXTS)" : "Chưa cấu hình"}
+        </p>
+      </header>
 
-      <section aria-label="Cấu hình Gemini API">
-        <p>Trạng thái API Key: {summary.hasGeminiKey ? "Đã lưu (TRUSTED_CONTEXTS)" : "Chưa cấu hình"}</p>
-        <label htmlFor="zss-api-key">Gemini API Key mới (BYOK)</label>
-        <input
-          id="zss-api-key" type="password" autoComplete="off" value={apiKeyInput}
-          onChange={(e) => setApiKeyInput(e.target.value)} placeholder="Nhập Gemini API Key..."
-        />
-        <label htmlFor="zss-model">Gemini Model</label>
-        <input id="zss-model" type="text" value={modelInput} onChange={(e) => setModelInput(e.target.value)} />
-        <label htmlFor="zss-duration">Thời lượng sự kiện mặc định (phút, 15–480)</label>
-        <input
-          id="zss-duration" type="number" min={MIN_DEFAULT_DURATION_MINUTES} max={MAX_DEFAULT_DURATION_MINUTES}
-          value={durationInput} onChange={(e) => setDurationInput(e.target.value)}
-        />
-        <div>
-          <button type="button" onClick={() => { void handleSaveSettings(); }}>Lưu cấu hình</button>
-          <button type="button" disabled={!summary.hasGeminiKey} onClick={() => { void handleClearKey(); }}>Xóa API Key</button>
-          <button type="button" disabled={testing || !summary.hasGeminiKey} onClick={() => { void handleTestConnection(); }}>
-            {testing ? "Đang kiểm tra..." : "Kiểm tra kết nối Gemini"}
-          </button>
+      {notice !== null && <p className="zss-notice" role="status">{notice}</p>}
+
+      <section className="zss-card zss-options-card" aria-label="Cấu hình Gemini API">
+        <h2 className="zss-card-title"><KeyIcon />Cấu hình Gemini API (BYOK)</h2>
+        <div className="zss-form-stack">
+          <div className="zss-field">
+            <label className="zss-label" htmlFor="zss-api-key">Gemini API Key mới (BYOK)</label>
+            <input
+              id="zss-api-key" className="zss-input" type="password" autoComplete="off" value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)} placeholder="Dán Gemini API Key (AIza...)"
+            />
+          </div>
+          <div className="zss-form-grid">
+            <div className="zss-field">
+              <label className="zss-label" htmlFor="zss-model">Gemini Model</label>
+              <input id="zss-model" className="zss-input" type="text" value={modelInput} onChange={(e) => setModelInput(e.target.value)} />
+              <p className="zss-field-hint">Tài khoản mới khuyên dùng <code>gemini-3.5-flash-lite</code> (không thêm tiền tố <code>models/</code>).</p>
+            </div>
+            <div className="zss-field">
+              <label className="zss-label" htmlFor="zss-duration">Thời lượng sự kiện mặc định (phút, 15–480)</label>
+              <input
+                id="zss-duration" className="zss-input" type="number" min={MIN_DEFAULT_DURATION_MINUTES} max={MAX_DEFAULT_DURATION_MINUTES}
+                value={durationInput} onChange={(e) => setDurationInput(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="zss-actions-bar">
+            <button className="zss-btn zss-btn-primary" type="button" onClick={() => { void handleSaveSettings(); }}>Lưu cấu hình</button>
+            <button className="zss-btn zss-btn-secondary" type="button" disabled={testing || !summary.hasGeminiKey} onClick={() => { void handleTestConnection(); }}>
+              {testing ? "Đang kiểm tra..." : "Kiểm tra kết nối Gemini"}
+            </button>
+            <button className="zss-btn zss-btn-danger" type="button" disabled={!summary.hasGeminiKey} onClick={() => { void handleClearKey(); }}>Xóa API Key</button>
+          </div>
         </div>
       </section>
 
-      <section aria-label="Quyền riêng tư và Điều khoản Gemini">
-        <h2>{GEMINI_PRIVACY_DISCLOSURE.title}</h2>
-        <p>{GEMINI_PRIVACY_DISCLOSURE.summary}</p>
-        <p>{GEMINI_PRIVACY_DISCLOSURE.unpaidWarning}</p>
-        <p>{GEMINI_PRIVACY_DISCLOSURE.paidRecommendation}</p>
-        <p>{GEMINI_PRIVACY_DISCLOSURE.revokeNotice}</p>
-        <button type="button" onClick={() => { void handleConsentToggle(!consentGranted); }}>
+      <section className="zss-card zss-options-card" aria-label="Quyền riêng tư và Điều khoản Gemini">
+        <h2 className="zss-card-title"><ShieldIcon />{GEMINI_PRIVACY_DISCLOSURE.title}</h2>
+        <div className="zss-policy-list">
+          <p className="zss-policy-item">{GEMINI_PRIVACY_DISCLOSURE.summary}</p>
+          <p className="zss-policy-item is-warn">{GEMINI_PRIVACY_DISCLOSURE.unpaidWarning}</p>
+          <p className="zss-policy-item">{GEMINI_PRIVACY_DISCLOSURE.paidRecommendation}</p>
+          <p className="zss-policy-item">{GEMINI_PRIVACY_DISCLOSURE.revokeNotice}</p>
+        </div>
+        <button className={consentGranted ? "zss-btn zss-btn-danger" : "zss-btn zss-btn-primary"} type="button" onClick={() => { void handleConsentToggle(!consentGranted); }}>
           {consentGranted ? "Thu hồi đồng ý & Xóa dữ liệu" : "Đồng ý điều khoản xử lý dữ liệu"}
         </button>
       </section>
-
-      {notice !== null && <p role="status">{notice}</p>}
     </main>
   );
 }
