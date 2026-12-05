@@ -14,6 +14,8 @@ export const CARD_STYLES = [
   ".body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px}",
   ".warn{background:#fffbeb;color:#b45309;border:1px solid #fde68a;padding:8px 10px;border-radius:8px;font-size:12px;display:flex;flex-direction:column;gap:6px}",
   ".warn button{align-self:flex-start;border:1px solid #f59e0b;background:#fff;color:#92400e;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer}",
+  ".upd{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:8px 10px;border-radius:8px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}",
+  ".upd button{flex-shrink:0;border:1px solid #60a5fa;background:#fff;color:#1d4ed8;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer}",
   ".fld{display:flex;flex-direction:column;gap:4px}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}",
   "label{font-size:11.5px;font-weight:600;color:#475569}",
   "input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:7px 9px;font-size:12.5px;font-family:inherit;transition:border-color 140ms,box-shadow 140ms,background-color 140ms}",
@@ -107,16 +109,30 @@ export function createCardHeader(
 export function appendAmbiguityBanner(
   doc: Document, card: HTMLDivElement, item: QueuedSuggestionItem, showConfirmButton: boolean, onConfirm: (event: MouseEvent) => void
 ): void {
-  if (item.draft.status !== "ambiguous") return;
+  const note = item.draft.ambiguityNote?.trim() ?? "";
+  if (item.draft.status !== "ambiguous" && note.length === 0) return;
   const warn = doc.createElement("div");
   warn.className = "warn";
   warn.setAttribute("data-role", "ambiguity-banner");
-  const missing = item.draft.missingFields.length > 0 ? `Thiếu: ${item.draft.missingFields.join(", ")}` : "Cần bổ sung thông tin";
+  const missing = item.draft.missingFields.length > 0 ? `Thiếu: ${item.draft.missingFields.join(", ")}` : "";
   const txt = doc.createElement("span");
-  txt.textContent = item.draft.ambiguityNote ? `${item.draft.ambiguityNote} (${missing})` : missing;
+  txt.textContent = note && missing ? `${note} (${missing})` : note || missing || "Cần xác nhận thông tin";
   warn.appendChild(txt);
   if (showConfirmButton) warn.appendChild(createActionButton(doc, "confirm-ambiguity", "Xác nhận giờ đã đúng", onConfirm));
   card.appendChild(warn);
+}
+
+export function appendPendingUpdateBanner(
+  doc: Document, card: HTMLDivElement, hasConflict: boolean, onApply: (event: MouseEvent) => void
+): void {
+  if (!hasConflict) return;
+  const upd = doc.createElement("div");
+  upd.className = "upd";
+  upd.setAttribute("data-role", "update-conflict-banner");
+  const txt = doc.createElement("span");
+  txt.textContent = "Có cập nhật mới từ tin nhắn";
+  upd.append(txt, createActionButton(doc, "apply-update", "Áp dụng bản mới", onApply));
+  card.appendChild(upd);
 }
 
 export function appendStatusAndSafeLink(doc: Document, card: HTMLDivElement, item: QueuedSuggestionItem): void {

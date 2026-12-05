@@ -89,7 +89,11 @@ export class ServiceWorkerOrchestrator {
   private async dispatchRequest(req: ExtensionRequest, sender: ClassifiedSender): Promise<ExtensionResponse<unknown>> {
     if (req.type === "EXTRACT_AUTOMATIC") {
       if (this.bootReconcilePromise !== null) await this.bootReconcilePromise;
-      return this.extraction.runExtraction({ origin: "automatic", tabId: sender.tabId, chatId: req.chatId, messages: req.messages, referenceTimeISO: req.referenceTimeISO, timezone: req.timezone });
+      return this.extraction.runExtraction({
+        origin: "automatic", tabId: sender.tabId, chatId: req.chatId, messages: req.messages,
+        ...(req.focusFromIndex !== undefined ? { focusFromIndex: req.focusFromIndex } : {}),
+        referenceTimeISO: req.referenceTimeISO, timezone: req.timezone
+      });
     }
     if (req.type === "EXTRACT_MANUAL") {
       return this.extraction.runExtraction({ origin: "manual_input", tabId: null, chatId: null, rawText: req.text, referenceTimeISO: req.referenceTimeISO, timezone: req.timezone });

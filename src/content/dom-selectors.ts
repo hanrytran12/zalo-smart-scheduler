@@ -1,7 +1,7 @@
 import type { ChatMessage } from "../domain/schemas.js";
 import { MAX_CONTEXT_CHARS } from "../prefilter/context-window.js";
 import { redactSensitiveText } from "../prefilter/redactor.js";
-import { normalizeWhitespace, safeSliceUtf16 } from "../prefilter/text-normalize.js";
+import { isRecalledMessageText, normalizeWhitespace, safeSliceUtf16 } from "../prefilter/text-normalize.js";
 
 export interface ZaloDomSelectors {
   readonly chatRootSelectors: readonly string[];
@@ -17,9 +17,9 @@ export const DEFAULT_ZALO_SELECTORS: ZaloDomSelectors = {
   chatRootSelectors: ["[data-chat-id]", "#chatViewContainer", ".chat-view"],
   chatTitleSelectors: ["[data-testid='chat-header-title']", ".header-title", "header .title"],
   messageListSelectors: ["[data-testid='message-list']", "#messageViewScroll", ".message-view__scroll"],
-  messageItemSelectors: ["[data-msg-id]", "[data-message-id]", "[data-id]", ".msg-item", ".chat-message"],
-  messageTextSelectors: ["[data-testid='message-text']", ".message-text", ".text"],
-  messageIdAttributes: ["data-msg-id", "data-message-id", "data-id", "id"],
+  messageItemSelectors: ["[data-component='message-content-view']", "[data-msg-id]", "[data-message-id]", "[data-id]", ".msg-item", ".chat-message"],
+  messageTextSelectors: ["[data-component='message-text-content']", "[data-testid='message-text']", ".message-text", ".text"],
+  messageIdAttributes: ["data-qid", "data-msg-id", "data-message-id", "data-id", "id"],
   messageTimestampAttributes: ["data-timestamp", "data-ts", "data-time"]
 };
 
@@ -70,18 +70,21 @@ export function findMessageListElement(root: ParentNode, selectors: ZaloDomSelec
 }
 
 export function findMessageElements(container: ParentNode, selectors: ZaloDomSelectors = DEFAULT_ZALO_SELECTORS): Element[] {
-  const combined = selectors.messageItemSelectors.join(", ");
-  if (combined.length === 0) return [];
-  const rawNodes = Array.from(container.querySelectorAll(combined));
-  const nodeSet = new Set<Element>(rawNodes);
-  return rawNodes.filter((el) => {
-    let parent = el.parentElement;
-    while (parent !== null) {
-      if (nodeSet.has(parent)) return false;
-      parent = parent.parentElement;
+  const picked = new Set<Element>();
+  const priorSelectors: string[] = [];
+  for (const selector of selectors.messageItemSelectors) {
+    if (selector.trim().length === 0) continue;
+    const higherJoined = priorSelectors.join(", ");
+    for (const el of Array.from(container.querySelectorAll(selector))) {
+      let hasAncestor = picked.has(el);
+      for (let p = el.parentElement; !hasAncestor && p !== null; p = p.parentElement) {
+        if (picked.has(p)) hasAncestor = true;
+      }
+      if (!hasAncestor && (higherJoined.length === 0 || el.querySelector(higherJoined) === null)) picked.add(el);
     }
-    return true;
-  });
+    priorSelectors.push(selector);
+  }
+  return Array.from(picked).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : b.compareDocumentPosition(a) & 4 ? 1 : 0));
 }
 
 function parseTimestampMs(raw: string | null): number | null {
@@ -176,4 +179,10 @@ export function collectPrependedNodes(
 export function isNearListBottom(listEl: Element, proximityPx = 80): boolean {
   const scrollable = listEl.scrollHeight - listEl.clientHeight;
   return scrollable <= proximityPx || listEl.scrollTop >= scrollable - proximityPx;
+}
+
+export function isRecalledMessageElement(el: Element): boolean {
+  if (el.matches("[data-testid='recalled-message'], .msg-recalled, .recall-msg")) return true;
+  if (el.querySelector("[data-testid='recalled-message'], .msg-recalled, .recall-msg") !== null) return true;
+  return isRecalledMessageText(el.textContent ?? "");
 }

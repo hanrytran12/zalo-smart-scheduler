@@ -2,6 +2,7 @@ import { buildMessageFingerprint } from "../domain/event-id.js";
 import type { ChatMessage } from "../domain/schemas.js";
 import { redactSensitiveText, type RedactionCategory } from "./redactor.js";
 import { normalizeWhitespace, safeSliceUtf16 } from "./text-normalize.js";
+import { removeMessagesFromList, upsertMessageInList, type WindowRemovalCriteria } from "./window-buffer-ops.js";
 
 export const MAX_CONTEXT_MESSAGES = 5;
 export const MAX_CONTEXT_CHARS = 1500;
@@ -35,14 +36,10 @@ export function dedupeByStableIdKeepLatest(messages: readonly ChatMessage[]): Ch
   const reversed: ChatMessage[] = [];
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const msg = messages[i];
-    if (msg === undefined) {
-      continue;
-    }
+    if (msg === undefined) continue;
     const stableId = msg.sourceMessageId?.trim();
     if (stableId !== undefined && stableId.length > 0) {
-      if (seen.has(stableId)) {
-        continue;
-      }
+      if (seen.has(stableId)) continue;
       seen.add(stableId);
       reversed.push({ ...msg, sourceMessageId: stableId });
       continue;
@@ -58,15 +55,11 @@ function validateChatMessages(chatId: string, rawMessages: readonly ChatMessage[
   const valid: ChatMessage[] = [];
   for (const raw of rawMessages) {
     const actualChatId = raw.chatId.trim();
-    if (actualChatId !== chatId) {
-      throw new CrossChatMixingError(chatId, actualChatId);
-    }
+    if (actualChatId !== chatId) throw new CrossChatMixingError(chatId, actualChatId);
     if (!Number.isInteger(raw.timestampMs) || raw.timestampMs < 0) {
       throw new Error("Message timestampMs must be a non-negative integer");
     }
-    if (normalizeWhitespace(raw.text).length > 0) {
-      valid.push(raw);
-    }
+    if (normalizeWhitespace(raw.text).length > 0) valid.push(raw);
   }
   return valid;
 }
@@ -104,9 +97,7 @@ export function buildSingleChatContextWindow(
 
   for (let i = redactedItems.length - 1; i >= 0; i -= 1) {
     const item = redactedItems[i];
-    if (item === undefined) {
-      continue;
-    }
+    if (item === undefined) continue;
     const candidate = item.message;
     if (selectedReverse.length === 0 && candidate.text.length > MAX_CONTEXT_CHARS) {
       const sliced = safeSliceUtf16(candidate.text, MAX_CONTEXT_CHARS).trim();
@@ -156,25 +147,25 @@ export class SingleChatWindowBuffer {
   private readonly buckets = new Map<string, ChatMessage[]>();
 
   push(message: ChatMessage): ContextWindowResult {
+    return this.commitMessages(message.chatId, [...(this.buckets.get(message.chatId.trim()) ?? []), message]);
+  }
+
+  upsertMessage(message: ChatMessage): ContextWindowResult {
     const chatId = message.chatId.trim();
-    if (chatId.length === 0) {
-      throw new Error("message.chatId must be non-empty");
-    }
-    const existing = this.buckets.get(chatId) ?? [];
-    const window = buildSingleChatContextWindow(chatId, [...existing, message]);
-    if (window.messages.length === 0) {
-      return window;
-    }
-    this.buckets.delete(chatId);
-    this.buckets.set(chatId, [...window.messages]);
-    while (this.buckets.size > MAX_TRACKED_CHATS) {
-      const oldestKey = this.buckets.keys().next().value;
-      if (oldestKey === undefined) {
-        break;
-      }
-      this.buckets.delete(oldestKey);
-    }
-    return window;
+    if (chatId.length === 0) throw new Error("message.chatId must be non-empty");
+    const updated = upsertMessageInList(this.buckets.get(chatId) ?? [], message);
+    return this.commitMessages(chatId, updated);
+  }
+
+  removeMessages(chatId: string, criteria: WindowRemovalCriteria): number {
+    const cleanId = chatId.trim();
+    const existing = this.buckets.get(cleanId);
+    if (existing === undefined || existing.length === 0) return 0;
+    const { remaining, removedCount } = removeMessagesFromList(existing, criteria);
+    if (removedCount === 0) return 0;
+    if (remaining.length === 0) this.buckets.delete(cleanId);
+    else this.buckets.set(cleanId, remaining);
+    return removedCount;
   }
 
   getWindow(chatId: string): ContextWindowResult {
@@ -188,5 +179,20 @@ export class SingleChatWindowBuffer {
 
   clearAll(): void {
     this.buckets.clear();
+  }
+
+  private commitMessages(rawChatId: string, messages: readonly ChatMessage[]): ContextWindowResult {
+    const chatId = rawChatId.trim();
+    if (chatId.length === 0) throw new Error("message.chatId must be non-empty");
+    const window = buildSingleChatContextWindow(chatId, messages);
+    if (window.messages.length === 0) return window;
+    this.buckets.delete(chatId);
+    this.buckets.set(chatId, [...window.messages]);
+    while (this.buckets.size > MAX_TRACKED_CHATS) {
+      const oldestKey = this.buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.buckets.delete(oldestKey);
+    }
+    return window;
   }
 }

@@ -1,12 +1,12 @@
 import type { CompleteEventDraft } from "../domain/schemas.js";
 import {
-  appendAmbiguityBanner, appendStatusAndSafeLink, CARD_HOST_ID, CARD_STYLES,
+  appendAmbiguityBanner, appendPendingUpdateBanner, appendStatusAndSafeLink, CARD_HOST_ID, CARD_STYLES,
   createActionButton, createCardHeader, createLabeledInput, createSnippetBlock
 } from "./card-dom.js";
-import {
-  buildCompleteDraftFromEdits, extractInitialEditValues,
-  type DraftEditValues, type QueuedSuggestionItem, type SuggestionQueueStore
-} from "./suggestion-queue.js";
+import { CardEditStateStore } from "./card-edit-state.js";
+import { buildCompleteDraftFromEdits, type DraftEditValues, type QueuedSuggestionItem, type SuggestionQueueStore } from "./suggestion-queue.js";
+
+export type CardUserAction = "save" | "dismiss" | "prev" | "next" | "confirm-ambiguity" | "apply-update";
 
 export interface SuggestionCardCallbacks {
   readonly onSave: (payload: {
@@ -23,7 +23,7 @@ export class SuggestionCardController {
   private readonly queue: SuggestionQueueStore;
   private readonly callbacks: SuggestionCardCallbacks;
   private readonly fallbackOffset: string | undefined;
-  private readonly editsBySuggestion = new Map<string, DraftEditValues>();
+  private readonly editState = new CardEditStateStore();
   private readonly resolvedAmbiguityKeys = new Set<string>();
 
   private hostEl: HTMLDivElement | null = null;
@@ -62,29 +62,22 @@ export class SuggestionCardController {
     this.shadowRoot = null;
     this.hostEl?.remove();
     this.hostEl = null;
-    this.editsBySuggestion.clear();
+    this.editState.clear();
     this.resolvedAmbiguityKeys.clear();
   }
 
-  private editKey(item: QueuedSuggestionItem): string { return `${item.suggestionId}:${item.draftRevision}`; }
-
-  private getEditsFor(item: QueuedSuggestionItem): DraftEditValues {
-    const key = this.editKey(item);
-    const existing = this.editsBySuggestion.get(key);
-    if (existing !== undefined) return existing;
-    const initial = extractInitialEditValues(item.draft);
-    this.editsBySuggestion.set(key, initial);
-    return initial;
-  }
+  private ambiguityKey(item: QueuedSuggestionItem): string { return `${item.suggestionId}:${item.draftRevision}`; }
 
   private pruneStaleEdits(): void {
-    const activeKeys = new Set(this.queue.getAll().map((x) => this.editKey(x)));
-    for (const key of this.editsBySuggestion.keys()) if (!activeKeys.has(key)) this.editsBySuggestion.delete(key);
-    for (const key of this.resolvedAmbiguityKeys) if (!activeKeys.has(key)) this.resolvedAmbiguityKeys.delete(key);
+    const all = this.queue.getAll();
+    this.editState.prune(new Set(all.map((x) => x.suggestionId)));
+    const activeAmb = new Set(all.map((x) => this.ambiguityKey(x)));
+    for (const key of this.resolvedAmbiguityKeys) if (!activeAmb.has(key)) this.resolvedAmbiguityKeys.delete(key);
   }
 
   private requiresAmbiguityResolution(item: QueuedSuggestionItem): boolean {
-    return item.draft.status === "ambiguous" && item.draft.missingFields.length > 0 && !this.resolvedAmbiguityKeys.has(this.editKey(item));
+    const hasReason = item.draft.missingFields.length > 0 || (item.draft.ambiguityNote !== null && item.draft.ambiguityNote.trim().length > 0);
+    return item.draft.status === "ambiguous" && hasReason && !this.resolvedAmbiguityKeys.has(this.ambiguityKey(item));
   }
 
   private isSaveDisabled(item: QueuedSuggestionItem, edits: DraftEditValues): boolean {
@@ -93,29 +86,32 @@ export class SuggestionCardController {
     return !buildCompleteDraftFromEdits(item.draft, edits, this.fallbackOffset).ok;
   }
 
-  handleUserAction(action: "save" | "dismiss" | "prev" | "next" | "confirm-ambiguity", event: Pick<Event, "isTrusted">): boolean {
+  handleUserAction(action: CardUserAction, event: Pick<Event, "isTrusted">): boolean {
     if (event.isTrusted !== true) return false;
     const item = this.queue.getActive();
     if (item === null) return false;
     if (action === "prev" || action === "next") {
-      if (action === "prev") this.queue.prev();
-      else this.queue.next();
+      if (action === "prev") this.queue.prev(); else this.queue.next();
       this.render();
       return true;
     }
     if (action === "confirm-ambiguity") {
-      this.resolvedAmbiguityKeys.add(this.editKey(item));
+      this.resolvedAmbiguityKeys.add(this.ambiguityKey(item));
+      this.render();
+      return true;
+    }
+    if (action === "apply-update") {
+      if (!this.editState.applyPending(item.suggestionId)) return false;
       this.render();
       return true;
     }
     if (action === "dismiss") {
-      const key = this.editKey(item);
-      this.editsBySuggestion.delete(key);
-      this.resolvedAmbiguityKeys.delete(key);
+      this.editState.delete(item.suggestionId);
+      this.resolvedAmbiguityKeys.delete(this.ambiguityKey(item));
       this.callbacks.onDismiss({ suggestionId: item.suggestionId, draftRevision: item.draftRevision });
       return true;
     }
-    const edits = this.getEditsFor(item);
+    const edits = this.editState.syncAndGet(item).values;
     if (this.isSaveDisabled(item, edits)) return false;
     const assembled = buildCompleteDraftFromEdits(item.draft, edits, this.fallbackOffset);
     if (!assembled.ok) return false;
@@ -142,16 +138,16 @@ export class SuggestionCardController {
 
     const body = this.doc.createElement("div");
     body.className = "body";
-    const edits = this.getEditsFor(item);
-    const showConfirm = this.requiresAmbiguityResolution(item) && buildCompleteDraftFromEdits(item.draft, edits, this.fallbackOffset).ok;
+    const entry = this.editState.syncAndGet(item);
+    const showConfirm = this.requiresAmbiguityResolution(item) && buildCompleteDraftFromEdits(item.draft, entry.values, this.fallbackOffset).ok;
     appendAmbiguityBanner(this.doc, body, item, showConfirm, (e) => { this.handleUserAction("confirm-ambiguity", e); });
+    appendPendingUpdateBanner(this.doc, body, entry.hasUpdateConflict, (e) => { this.handleUserAction("apply-update", e); });
 
     const makeField = (key: keyof DraftEditValues, label: string, type: string): HTMLDivElement =>
-      createLabeledInput(this.doc, key, label, type, edits[key], (val) => {
-        const next = { ...this.getEditsFor(item), [key]: val };
-        this.editsBySuggestion.set(this.editKey(item), next);
+      createLabeledInput(this.doc, key, label, type, entry.values[key], (val) => {
+        const next = this.editState.recordEdit(item, key, val);
         if (item.draft.status === "ambiguous" && (key === "startTime" || key === "endTime" || key === "date" || key === "title")) {
-          this.resolvedAmbiguityKeys.add(this.editKey(item));
+          this.resolvedAmbiguityKeys.add(this.ambiguityKey(item));
         }
         if (this.saveBtnEl !== null) this.saveBtnEl.disabled = this.isSaveDisabled(item, next);
       });
@@ -166,7 +162,7 @@ export class SuggestionCardController {
     acts.className = "acts";
     const dismissBtn = createActionButton(this.doc, "dismiss", "Bỏ qua", (e) => { this.handleUserAction("dismiss", e); });
     const saveBtn = createActionButton(this.doc, "save", item.status === "saved" ? "Đã lưu" : "Lưu Calendar", (e) => { this.handleUserAction("save", e); }, {
-      primary: true, disabled: this.isSaveDisabled(item, edits)
+      primary: true, disabled: this.isSaveDisabled(item, entry.values)
     });
     this.saveBtnEl = saveBtn;
     acts.append(dismissBtn, saveBtn);

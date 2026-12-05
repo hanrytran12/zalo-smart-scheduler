@@ -1,10 +1,16 @@
 import type { ChatMessage } from "../domain/schemas.js";
 import { SingleChatWindowBuffer } from "../prefilter/context-window.js";
 import {
+  DomMessageTracker, findFocusStartIndex, type ChatSwitchEvent, type ExtractDomMessageFn,
+  type MessagesRemovedEvent, type NewMessageWindowEvent, type TrackerSyncResult, type ZaloDomAdapterOptions
+} from "./dom-message-tracker.js";
+import {
   collectPrependedNodes, DEFAULT_ZALO_SELECTORS, extractActiveChatDescriptor, extractMessageFromElement,
   findMessageElements, findMessageListElement, isDescendantOfAny, isNearListBottom,
   type ActiveChatDescriptor, type ZaloDomSelectors
 } from "./dom-selectors.js";
+
+export type { ChatSwitchEvent, MessagesRemovedEvent, NewMessageWindowEvent, ZaloDomAdapterOptions } from "./dom-message-tracker.js";
 
 const DEFAULT_SCROLL_SUPPRESS_MS = 800;
 const MAX_SCROLL_SUPPRESS_MS = 5_000;
@@ -12,41 +18,21 @@ const BOTTOM_PROXIMITY_PX = 80;
 const HISTORICAL_TS_SKEW_MS = 5_000;
 const DOCUMENT_POSITION_FOLLOWING = 4;
 
-export interface ChatSwitchEvent {
-  readonly previousChatId: string | null;
-  readonly nextChatId: string | null;
-  readonly label: string | null;
-  readonly chatSwitchEpoch: number;
-}
-export interface NewMessageWindowEvent {
-  readonly chatId: string;
-  readonly label: string;
-  readonly chatSwitchEpoch: number;
-  readonly latestMessage: ChatMessage;
-  readonly messages: readonly ChatMessage[];
-}
-export interface ZaloDomAdapterOptions {
-  readonly root: Document | Element;
-  readonly selectors?: ZaloDomSelectors;
-  readonly nowMs?: () => number;
-  readonly scrollSuppressMs?: number;
-  readonly onNewMessageWindow: (event: NewMessageWindowEvent) => void;
-  readonly onChatChanged?: (event: ChatSwitchEvent) => void;
-}
-
 export class ZaloDomAdapter {
   private readonly root: Document | Element;
   private readonly selectors: ZaloDomSelectors;
   private readonly nowMs: () => number;
   private readonly scrollSuppressMs: number;
   private readonly onNewMessageWindow: (event: NewMessageWindowEvent) => void;
+  private readonly onMessagesRemoved: ((event: MessagesRemovedEvent) => void) | undefined;
   private readonly onChatChanged: ((event: ChatSwitchEvent) => void) | undefined;
   private readonly windowBuffer = new SingleChatWindowBuffer();
+  private readonly tracker = new DomMessageTracker();
+  private readonly extractFn: ExtractDomMessageFn;
   private observer: MutationObserver | null = null;
   private observedListEl: Element | null = null;
   private activeChat: ActiveChatDescriptor | null = null;
   private chatSwitchEpoch = 0;
-  private seenElements = new WeakSet<Element>();
   private seenMessageIds = new Set<string>();
   private lastKnownBottomEl: Element | null = null;
   private latestExplicitTsMs: number | null = null;
@@ -64,36 +50,30 @@ export class ZaloDomAdapter {
     const raw = options.scrollSuppressMs;
     this.scrollSuppressMs = typeof raw === "number" && Number.isFinite(raw) ? Math.min(MAX_SCROLL_SUPPRESS_MS, Math.max(0, Math.floor(raw))) : DEFAULT_SCROLL_SUPPRESS_MS;
     this.onNewMessageWindow = options.onNewMessageWindow;
+    this.onMessagesRemoved = options.onMessagesRemoved;
     this.onChatChanged = options.onChatChanged;
+    this.extractFn = (el, chatId, nowMs) => extractMessageFromElement(el, chatId, nowMs, this.selectors);
     this.boundScrollHandler = () => {
       if (this.observedListEl === null) return;
-      const top = this.observedListEl.scrollTop;
-      if (top < this.lastScrollTop) this.lastScrollUpAtMs = this.nowMs();
-      this.lastScrollTop = top;
+      if (this.observedListEl.scrollTop < this.lastScrollTop) this.lastScrollUpAtMs = this.nowMs();
+      this.lastScrollTop = this.observedListEl.scrollTop;
       this.wasNearBottom = isNearListBottom(this.observedListEl, BOTTOM_PROXIMITY_PX);
     };
   }
-
   start(): void {
     if (this.observer !== null) return;
     this.syncActiveChat(true);
     const doc = this.root.nodeType === 9 ? (this.root as Document) : this.root.ownerDocument;
     const MutationObs = doc?.defaultView?.MutationObserver ?? globalThis.MutationObserver;
-    const target = this.root.nodeType === 9 ? (this.root as Document).body ?? this.root : this.root;
     this.observer = new MutationObs((mutations) => this.handleMutations(mutations));
-    this.observer.observe(target, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["data-chat-id"] });
+    this.observer.observe(this.root.nodeType === 9 ? (this.root as Document).body ?? this.root : this.root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["data-chat-id"] });
   }
-  stop(): void {
-    this.observer?.disconnect();
-    this.observer = null;
-    this.observedListEl?.removeEventListener("scroll", this.boundScrollHandler);
-    this.observedListEl = null;
-  }
+  stop(): void { this.observer?.disconnect(); this.observer = null; this.observedListEl?.removeEventListener("scroll", this.boundScrollHandler); this.observedListEl = null; }
   getActiveChatId(): string | null { return this.activeChat?.chatId ?? null; }
   getActiveChatLabel(): string | null { return this.activeChat?.label ?? null; }
   getChatSwitchEpoch(): number { return this.chatSwitchEpoch; }
+  getWindowMessages(chatId: string): readonly ChatMessage[] { return this.windowBuffer.getWindow(chatId).messages; }
   isAdapterHealthy(): boolean { return this.activeChat !== null && findMessageListElement(this.root, this.selectors) !== null; }
-
   private attachScrollListener(listEl: Element | null): boolean {
     if (listEl === this.observedListEl) return false;
     this.observedListEl?.removeEventListener("scroll", this.boundScrollHandler);
@@ -105,26 +85,23 @@ export class ZaloDomAdapter {
     }
     return true;
   }
-
   private resetAndSeed(elements: readonly Element[], chatId: string | null): void {
-    this.seenElements = new WeakSet<Element>();
+    this.tracker.reset(elements, chatId ?? "", this.nowMs(), this.extractFn);
     this.seenMessageIds.clear();
     this.lastKnownBottomEl = null;
     this.latestExplicitTsMs = null;
     if (chatId === null) { this.awaitingEmptyChatHydration = false; return; }
     this.windowBuffer.clearChat(chatId);
     for (const el of elements) {
-      const extracted = extractMessageFromElement(el, chatId, this.nowMs(), this.selectors);
-      if (extracted === null) continue;
-      this.seenElements.add(el);
-      if (extracted.message.sourceMessageId !== undefined) this.seenMessageIds.add(extracted.message.sourceMessageId);
-      if (extracted.hasExplicitTimestamp) this.latestExplicitTsMs = Math.max(this.latestExplicitTsMs ?? -1, extracted.message.timestampMs);
-      this.windowBuffer.push(extracted.message);
+      const entry = this.tracker.getTrackedEntry(el);
+      if (entry === undefined) continue;
+      if (entry.message.sourceMessageId !== undefined) this.seenMessageIds.add(entry.message.sourceMessageId);
+      if (entry.hasExplicitTimestamp) this.latestExplicitTsMs = Math.max(this.latestExplicitTsMs ?? -1, entry.message.timestampMs);
+      this.windowBuffer.push(entry.message);
       this.lastKnownBottomEl = el;
     }
-    this.awaitingEmptyChatHydration = elements.length === 0;
+    this.awaitingEmptyChatHydration = this.tracker.getTrackedCount() === 0;
   }
-
   syncActiveChat(initial = false): boolean {
     const nextChat = extractActiveChatDescriptor(this.root, this.selectors);
     const prevId = this.activeChat?.chatId ?? null;
@@ -141,6 +118,12 @@ export class ZaloDomAdapter {
     return true;
   }
 
+  private recordLiveElement(el: Element, hasExplicitTs: boolean, msg: ChatMessage): void {
+    this.lastKnownBottomEl = el;
+    if (hasExplicitTs) this.latestExplicitTsMs = Math.max(this.latestExplicitTsMs ?? -1, msg.timestampMs);
+    this.windowBuffer.push(msg);
+  }
+
   private isHistoricalInsertion(el: Element, listEl: Element, hasExplicitTs: boolean, tsMs: number): boolean {
     if (this.lastKnownBottomEl !== null && this.lastKnownBottomEl.isConnected && (el.compareDocumentPosition(this.lastKnownBottomEl) & DOCUMENT_POSITION_FOLLOWING) !== 0) return true;
     if (hasExplicitTs && this.latestExplicitTsMs !== null && tsMs < this.latestExplicitTsMs) return true;
@@ -150,43 +133,62 @@ export class ZaloDomAdapter {
     return !this.wasNearBottom && adjustedScrollable > BOTTOM_PROXIMITY_PX && listEl.scrollTop < adjustedScrollable - BOTTOM_PROXIMITY_PX;
   }
 
+  private applyRemovals(removed: readonly ChatMessage[], allElements: readonly Element[], chatId: string): void {
+    const messageIds = new Set<string>();
+    const normalizedTexts: string[] = [];
+    for (const msg of removed) {
+      if (msg.sourceMessageId !== undefined) { this.seenMessageIds.delete(msg.sourceMessageId); messageIds.add(msg.sourceMessageId); }
+      else normalizedTexts.push(msg.text);
+    }
+    this.windowBuffer.removeMessages(chatId, { messageIds, normalizedTexts });
+    this.lastKnownBottomEl = [...allElements].reverse().find((el) => this.tracker.getTrackedEntry(el) !== undefined) ?? null;
+    this.onMessagesRemoved?.({ chatId, chatSwitchEpoch: this.chatSwitchEpoch, removedMessages: removed });
+  }
+
+  private collectFocusMessages(diff: TrackerSyncResult, prepended: Set<Node>, listEl: Element): ChatMessage[] {
+    const focus: ChatMessage[] = [];
+    for (const item of diff.added) {
+      const msg = item.extracted.message;
+      if (msg.sourceMessageId !== undefined) {
+        if (this.seenMessageIds.has(msg.sourceMessageId)) continue;
+        this.seenMessageIds.add(msg.sourceMessageId);
+      }
+      const isHist = isDescendantOfAny(item.element, prepended, listEl) || this.isHistoricalInsertion(item.element, listEl, item.extracted.hasExplicitTimestamp, msg.timestampMs);
+      if (isHist && this.lastKnownBottomEl !== null) continue;
+      this.recordLiveElement(item.element, item.extracted.hasExplicitTimestamp, msg);
+      if (!isHist) focus.push(msg);
+    }
+    for (const exp of diff.expanded) {
+      if (exp.extracted.hasExplicitTimestamp) this.latestExplicitTsMs = Math.max(this.latestExplicitTsMs ?? -1, exp.extracted.message.timestampMs);
+      this.windowBuffer.upsertMessage(exp.extracted.message);
+      focus.push(exp.extracted.message);
+    }
+    return focus;
+  }
+
   private handleMutations(mutations: readonly MutationRecord[]): void {
     if (this.syncActiveChat(false) || this.activeChat === null) return;
     const listEl = findMessageListElement(this.root, this.selectors);
     if (listEl === null) return;
     const listSwapped = this.attachScrollListener(listEl);
     const allElements = findMessageElements(listEl, this.selectors);
-    if (listSwapped || (this.lastKnownBottomEl !== null && !this.lastKnownBottomEl.isConnected)) {
-      this.resetAndSeed(allElements, this.activeChat.chatId);
-      return;
-    }
-    const prepended = collectPrependedNodes(mutations, this.seenElements, this.selectors);
+    if (listSwapped) { this.resetAndSeed(allElements, this.activeChat.chatId); return; }
     const chat = this.activeChat;
-    const unseen = allElements.filter((el) => !this.seenElements.has(el));
-    if (this.awaitingEmptyChatHydration && unseen.length > 1) {
-      this.resetAndSeed(unseen, chat.chatId);
-      this.awaitingEmptyChatHydration = false;
-      return;
-    }
+    const prepended = collectPrependedNodes(mutations, this.tracker.getSeenElements(), this.selectors);
+    const unseen = allElements.filter((el) => !this.tracker.hasSeen(el));
+    if (this.awaitingEmptyChatHydration && unseen.length > 1) { this.resetAndSeed(allElements, chat.chatId); return; }
     this.awaitingEmptyChatHydration = false;
-    for (const el of unseen) {
-      const extracted = extractMessageFromElement(el, chat.chatId, this.nowMs(), this.selectors);
-      if (extracted === null) continue;
-      this.seenElements.add(el);
-      const msg = extracted.message;
-      if (msg.sourceMessageId !== undefined && this.seenMessageIds.has(msg.sourceMessageId)) continue;
-      if (msg.sourceMessageId !== undefined) this.seenMessageIds.add(msg.sourceMessageId);
-      if (isDescendantOfAny(el, prepended, listEl) || this.isHistoricalInsertion(el, listEl, extracted.hasExplicitTimestamp, msg.timestampMs)) {
-        if (this.lastKnownBottomEl === null) {
-          this.lastKnownBottomEl = el;
-          if (extracted.hasExplicitTimestamp) this.latestExplicitTsMs = msg.timestampMs;
-          this.windowBuffer.push(msg);
-        }
-        continue;
-      }
-      this.lastKnownBottomEl = el;
-      if (extracted.hasExplicitTimestamp) this.latestExplicitTsMs = Math.max(this.latestExplicitTsMs ?? -1, msg.timestampMs);
-      this.onNewMessageWindow({ chatId: chat.chatId, label: chat.label, chatSwitchEpoch: this.chatSwitchEpoch, latestMessage: msg, messages: this.windowBuffer.push(msg).messages });
-    }
+    const allowHardDelete = !(prepended.size > 0 && this.nowMs() - this.lastScrollUpAtMs <= this.scrollSuppressMs);
+    const diff = this.tracker.sync(allElements, chat.chatId, this.nowMs(), this.extractFn, allowHardDelete);
+    if (diff.bulkReplacedAll) { this.resetAndSeed(allElements, chat.chatId); return; }
+    if (diff.removed.length > 0) this.applyRemovals(diff.removed, allElements, chat.chatId);
+    const focus = this.collectFocusMessages(diff, prepended, listEl);
+    const latest = focus[focus.length - 1];
+    if (latest === undefined) return;
+    const windowMsgs = this.windowBuffer.getWindow(chat.chatId).messages;
+    this.onNewMessageWindow({
+      chatId: chat.chatId, label: chat.label, chatSwitchEpoch: this.chatSwitchEpoch, latestMessage: latest,
+      messages: windowMsgs, focusMessages: focus, focusFromIndex: focus[0] ? findFocusStartIndex(windowMsgs, focus[0]) : Math.max(0, windowMsgs.length - 1)
+    });
   }
 }

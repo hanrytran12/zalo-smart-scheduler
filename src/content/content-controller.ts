@@ -1,67 +1,32 @@
-import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
-import { EventDraftSchema, ExtractionSourceSchema, type CompleteEventDraft, type EventDraft, type ExtractionSource } from "../domain/schemas.js";
+import type { ExtensionResponse } from "../domain/messages.js";
+import type { CompleteEventDraft } from "../domain/schemas.js";
 import { prepareAutomaticExtraction } from "../prefilter/pipeline.js";
-import type { ZaloDomSelectors } from "./dom-selectors.js";
+import {
+  AutoTriggerTracker, buildSaveResultPatch, filterRemainingFocusMessages, formatReferenceTimeIso,
+  mergeBurstEvents, parseValidSuggestionReply, type ContentCalendarSaveReply, type ContentControllerOptions,
+  type ContentExtractionReply, type ContentPushMessage, type ContentRuntimeMessenger
+} from "./content-trigger-sync.js";
 import { SuggestionCardController } from "./suggestion-card.js";
-import { getLocalIsoOffset, SuggestionQueueStore, type QueuedSuggestionItem } from "./suggestion-queue.js";
-import { ZaloDomAdapter, type NewMessageWindowEvent } from "./zalo-dom-adapter.js";
+import { getLocalIsoOffset, SuggestionQueueStore } from "./suggestion-queue.js";
+import { findFocusStartIndex } from "./dom-message-tracker.js";
+import { ZaloDomAdapter, type MessagesRemovedEvent, type NewMessageWindowEvent } from "./zalo-dom-adapter.js";
 
-export interface ContentExtractionReply {
-  readonly status: "suggested" | "not_found" | "skipped";
-  readonly suggestionId?: string;
-  readonly draftRevision?: number;
-  readonly chatId?: string | null;
-  readonly origin?: ExtractionSource;
-  readonly draft?: EventDraft;
-  readonly confidence?: number | null;
-}
-
-export interface ContentCalendarSaveReply {
-  readonly saved?: boolean;
-  readonly calendarEventId?: string;
-  readonly htmlLink?: string | null;
-  readonly fallbackTemplateUrl?: string | null;
-  readonly errorMessage?: string | null;
-}
-
-export interface ContentPushMessage {
-  readonly type: "PUSH_SUGGESTION" | "CLEAR_SUGGESTIONS";
-  readonly item?: QueuedSuggestionItem;
-  readonly chatId?: string;
-}
-
-export interface ContentRuntimeMessenger {
-  sendMessage<T>(message: ExtensionRequest): Promise<ExtensionResponse<T>>;
-  onPushMessage?(listener: (message: ContentPushMessage) => void): () => void;
-}
-
-export interface ContentControllerOptions {
-  readonly doc: Document;
-  readonly messenger: ContentRuntimeMessenger;
-  readonly selectors?: ZaloDomSelectors;
-  readonly nowMs?: () => number;
-  readonly timezone?: string;
-  readonly fallbackOffset?: string;
-  readonly scrollSuppressMs?: number;
-}
-
-function formatReferenceTimeIso(nowMs: number, offset: string): string {
-  const m = /^([+-])(\d{2}):(\d{2})$/.exec(offset);
-  const offsetMin = m ? (m[1] === "+" ? 1 : -1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
-  const d = new Date(nowMs + offsetMin * 60_000);
-  const p = (n: number): string => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}${offset}`;
-}
+export type { ContentCalendarSaveReply, ContentControllerOptions, ContentExtractionReply, ContentPushMessage, ContentRuntimeMessenger } from "./content-trigger-sync.js";
+export const DEFAULT_AUTOMATIC_DEBOUNCE_MS = 2_500;
 
 export class ContentRuntimeController {
   private readonly messenger: ContentRuntimeMessenger;
   private readonly nowMs: () => number;
   private readonly timezone: string;
   private readonly fallbackOffset: string;
+  private readonly debounceMs: number;
   private readonly queue = new SuggestionQueueStore();
+  private readonly autoTriggers = new AutoTriggerTracker();
   private readonly card: SuggestionCardController;
   private readonly adapter: ZaloDomAdapter;
   private unsubscribePush: (() => void) | null = null;
+  private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingBurst: NewMessageWindowEvent | null = null;
   private requestCounter = 0;
   private running = false;
   private lifecycleEpoch = 0;
@@ -71,15 +36,20 @@ export class ContentRuntimeController {
     this.nowMs = options.nowMs ?? (() => Date.now());
     this.timezone = options.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "Asia/Ho_Chi_Minh";
     this.fallbackOffset = options.fallbackOffset ?? getLocalIsoOffset(new Date(this.nowMs()));
+    const rawDebounce = options.debounceMs;
+    this.debounceMs = typeof rawDebounce === "number" && Number.isFinite(rawDebounce) && rawDebounce > 0 ? Math.floor(rawDebounce) : 0;
     this.card = new SuggestionCardController({
       doc: options.doc, queue: this.queue, fallbackOffset: this.fallbackOffset,
       callbacks: { onSave: (p) => { void this.handleSave(p); }, onDismiss: (p) => { void this.handleDismiss(p); } }
     });
     this.adapter = new ZaloDomAdapter({
       root: options.doc, selectors: options.selectors, nowMs: this.nowMs, scrollSuppressMs: options.scrollSuppressMs,
-      onNewMessageWindow: (evt) => { void this.handleNewMessageWindow(evt); },
+      onNewMessageWindow: (evt) => this.scheduleOrRunExtraction(evt),
+      onMessagesRemoved: (evt) => { void this.handleMessagesRemoved(evt); },
       onChatChanged: (evt) => {
         if (!this.running) return;
+        this.clearPendingDebounce();
+        this.autoTriggers.clearForChatSwitch(evt.nextChatId);
         this.queue.clearForChatSwitch(evt.nextChatId);
         this.card.render();
       }
@@ -99,9 +69,11 @@ export class ContentRuntimeController {
   stop(): void {
     this.running = false;
     this.lifecycleEpoch += 1;
+    this.clearPendingDebounce();
     this.adapter.stop();
     this.unsubscribePush?.();
     this.unsubscribePush = null;
+    this.autoTriggers.clearAll();
     this.queue.clearAll();
     this.card.unmount();
   }
@@ -110,19 +82,59 @@ export class ContentRuntimeController {
   getCard(): SuggestionCardController { return this.card; }
   getAdapter(): ZaloDomAdapter { return this.adapter; }
 
+  private clearPendingDebounce(): void {
+    if (this.debounceTimer !== null) { clearTimeout(this.debounceTimer); this.debounceTimer = null; }
+    this.pendingBurst = null;
+  }
+
+  private scheduleOrRunExtraction(evt: NewMessageWindowEvent): void {
+    if (!this.running) return;
+    if (this.debounceMs === 0) { void this.handleNewMessageWindow(evt); return; }
+    this.pendingBurst = mergeBurstEvents(this.pendingBurst, evt);
+    if (this.debounceTimer !== null) clearTimeout(this.debounceTimer);
+    const capturedLifecycle = this.lifecycleEpoch;
+    this.debounceTimer = setTimeout(() => {
+      this.debounceTimer = null;
+      const burst = this.pendingBurst;
+      this.pendingBurst = null;
+      if (!this.running || this.lifecycleEpoch !== capturedLifecycle || burst === null) return;
+      const msgs = this.adapter.getWindowMessages(burst.chatId);
+      const activeMsgs = msgs.length > 0 ? msgs : burst.messages;
+      const firstFocus = burst.focusMessages?.[0];
+      const nextIdx = firstFocus !== undefined ? findFocusStartIndex(activeMsgs, firstFocus) : burst.focusFromIndex;
+      void this.handleNewMessageWindow({
+        ...burst, messages: activeMsgs, latestMessage: activeMsgs[activeMsgs.length - 1] ?? burst.latestMessage,
+        ...(nextIdx !== undefined ? { focusFromIndex: nextIdx } : {})
+      });
+    }, this.debounceMs);
+  }
+
+  private async handleMessagesRemoved(evt: MessagesRemovedEvent): Promise<void> {
+    if (!this.running || this.adapter.getChatSwitchEpoch() !== evt.chatSwitchEpoch) return;
+    if (this.pendingBurst !== null && this.pendingBurst.chatId === evt.chatId) {
+      const remaining = filterRemainingFocusMessages(this.pendingBurst.focusMessages ?? [this.pendingBurst.latestMessage], evt.removedMessages);
+      if (remaining.length === 0) this.clearPendingDebounce();
+      else this.pendingBurst = { ...this.pendingBurst, focusMessages: remaining };
+    }
+    const toDismiss = this.autoTriggers.findMatchesForRemoval(evt);
+    if (toDismiss.length === 0) return;
+    for (const m of toDismiss) { this.autoTriggers.delete(m.suggestionId); this.queue.remove(m.suggestionId); }
+    this.card.render();
+    await Promise.allSettled(toDismiss.map((m) => this.messenger.sendMessage<unknown>({ version: 1, type: "DISMISS_SUGGESTION", suggestionId: m.suggestionId, draftRevision: m.draftRevision })));
+  }
+
   private handlePushMessage(msg: ContentPushMessage): void {
     if (!this.running) return;
     if (msg.type === "CLEAR_SUGGESTIONS") {
-      if (msg.chatId !== undefined) {
-        this.queue.clearMatching((item) => item.origin === "automatic" && item.chatId === msg.chatId && item.status !== "saved" && item.status !== "saving");
-      } else {
-        this.queue.clearAll();
-      }
+      if (msg.chatId !== undefined) this.queue.clearMatching((i) => i.origin === "automatic" && i.chatId === msg.chatId && i.status !== "saved" && i.status !== "saving");
+      else { this.autoTriggers.clearAll(); this.queue.clearAll(); }
       this.card.render();
       return;
     }
     if (msg.type === "PUSH_SUGGESTION" && msg.item !== undefined) {
       if (msg.item.origin === "automatic" && msg.item.chatId !== null && msg.item.chatId !== this.adapter.getActiveChatId()) return;
+      if (msg.item.status === "saving" || msg.item.status === "saved") this.autoTriggers.markProtected(msg.item.suggestionId);
+      else if (msg.item.origin === "automatic") this.autoTriggers.recordSuggestion(msg.item.suggestionId, msg.item.draftRevision, msg.item.chatId, msg.item.draft.sourceSnippet, []);
       this.queue.enqueue(msg.item);
       this.card.render();
     }
@@ -134,30 +146,27 @@ export class ContentRuntimeController {
     const prefiltered = await prepareAutomaticExtraction({ chatId: evt.chatId, messages: evt.messages });
     if (!prefiltered.shouldExtract || !this.running || this.lifecycleEpoch !== capturedLifecycle) return;
     if (this.adapter.getChatSwitchEpoch() !== evt.chatSwitchEpoch || this.adapter.getActiveChatId() !== evt.chatId) return;
-
+    const droppedLead = Math.max(0, evt.messages.length - prefiltered.messages.length);
+    const adjFocusIdx = evt.focusFromIndex !== undefined ? Math.max(0, evt.focusFromIndex - droppedLead) : 0;
     this.requestCounter += 1;
     let response: ExtensionResponse<ContentExtractionReply>;
     try {
       response = await this.messenger.sendMessage<ContentExtractionReply>({
         version: 1, type: "EXTRACT_AUTOMATIC", requestId: `req_${this.nowMs()}_${this.requestCounter}`,
         chatId: prefiltered.chatId, messages: [...prefiltered.messages],
+        ...(adjFocusIdx > 0 && adjFocusIdx < prefiltered.messages.length ? { focusFromIndex: adjFocusIdx } : {}),
         referenceTimeISO: formatReferenceTimeIso(this.nowMs(), this.fallbackOffset), timezone: this.timezone
       });
     } catch { return; }
-    if (!this.running || this.lifecycleEpoch !== capturedLifecycle) return;
-    if (this.adapter.getChatSwitchEpoch() !== evt.chatSwitchEpoch || this.adapter.getActiveChatId() !== evt.chatId) return;
-    if (!response.ok || response.data.status !== "suggested" || typeof response.data.suggestionId !== "string" || response.data.suggestionId.trim().length === 0) return;
-    if (response.data.chatId !== undefined && response.data.chatId !== null && response.data.chatId !== evt.chatId) return;
-    const parsedDraft = EventDraftSchema.safeParse(response.data.draft);
-    if (!parsedDraft.success) return;
-    const parsedOrigin = response.data.origin !== undefined ? ExtractionSourceSchema.safeParse(response.data.origin) : null;
-    const rev = typeof response.data.draftRevision === "number" && Number.isInteger(response.data.draftRevision) && response.data.draftRevision >= 0 ? response.data.draftRevision : 0;
-
+    if (!this.running || this.lifecycleEpoch !== capturedLifecycle || this.adapter.getChatSwitchEpoch() !== evt.chatSwitchEpoch || this.adapter.getActiveChatId() !== evt.chatId) return;
+    const parsed = parseValidSuggestionReply(response, evt.chatId);
+    if (parsed === null) return;
+    if (parsed.origin === "automatic") {
+      this.autoTriggers.recordSuggestion(parsed.suggestionId, parsed.draftRevision, evt.chatId, parsed.draft.sourceSnippet, evt.focusMessages ?? [evt.latestMessage]);
+    }
     this.queue.enqueue({
-      suggestionId: response.data.suggestionId, draftRevision: rev, chatId: evt.chatId,
-      origin: parsedOrigin?.success ? parsedOrigin.data : "automatic", draft: parsedDraft.data,
-      confidence: typeof response.data.confidence === "number" ? response.data.confidence : null,
-      status: "suggested", errorMessage: null, fallbackTemplateUrl: null, htmlLink: null
+      suggestionId: parsed.suggestionId, draftRevision: parsed.draftRevision, chatId: evt.chatId, origin: parsed.origin,
+      draft: parsed.draft, confidence: parsed.confidence, status: "suggested", errorMessage: null, fallbackTemplateUrl: null, htmlLink: null
     });
     this.card.render();
   }
@@ -165,31 +174,24 @@ export class ContentRuntimeController {
   private async handleSave(payload: { readonly suggestionId: string; readonly draftRevision: number; readonly expectedChatId: string | null; readonly draft: CompleteEventDraft }): Promise<void> {
     if (!this.running) return;
     const capturedLifecycle = this.lifecycleEpoch;
+    this.autoTriggers.markProtected(payload.suggestionId);
     if (this.queue.update(payload.suggestionId, { status: "saving", errorMessage: null })) this.card.render();
     try {
-      const res = await this.messenger.sendMessage<ContentCalendarSaveReply>({
-        version: 1, type: "CREATE_CALENDAR_EVENT", suggestionId: payload.suggestionId,
-        draftRevision: payload.draftRevision, expectedChatId: payload.expectedChatId, draft: payload.draft
-      });
+      const res = await this.messenger.sendMessage<ContentCalendarSaveReply>({ version: 1, type: "CREATE_CALENDAR_EVENT", suggestionId: payload.suggestionId, draftRevision: payload.draftRevision, expectedChatId: payload.expectedChatId, draft: payload.draft });
       if (!this.running || this.lifecycleEpoch !== capturedLifecycle) return;
-      const patch = res.ok && res.data.saved !== false && !res.data.errorMessage
-        ? { status: "saved" as const, htmlLink: res.data.htmlLink ?? null, fallbackTemplateUrl: null, errorMessage: null }
-        : res.ok
-          ? { status: "failed" as const, errorMessage: res.data.errorMessage ?? "Lưu lịch thất bại", fallbackTemplateUrl: res.data.fallbackTemplateUrl ?? null }
-          : { status: "failed" as const, errorMessage: res.error.message, fallbackTemplateUrl: null };
-      if (this.queue.update(payload.suggestionId, patch)) this.card.render();
+      const result = buildSaveResultPatch(res);
+      if (!result.savedOk) this.autoTriggers.unmarkProtected(payload.suggestionId);
+      if (this.queue.update(payload.suggestionId, result.patch)) this.card.render();
     } catch {
-      if (this.running && this.lifecycleEpoch === capturedLifecycle && this.queue.update(payload.suggestionId, { status: "failed", errorMessage: "Không thể kết nối Service Worker", fallbackTemplateUrl: null })) {
-        this.card.render();
-      }
+      this.autoTriggers.unmarkProtected(payload.suggestionId);
+      if (this.running && this.lifecycleEpoch === capturedLifecycle && this.queue.update(payload.suggestionId, { status: "failed", errorMessage: "Không thể kết nối Service Worker", fallbackTemplateUrl: null })) this.card.render();
     }
   }
 
   private async handleDismiss(payload: { readonly suggestionId: string; readonly draftRevision: number }): Promise<void> {
+    this.autoTriggers.delete(payload.suggestionId);
     this.queue.remove(payload.suggestionId);
     this.card.render();
-    try {
-      await this.messenger.sendMessage<unknown>({ version: 1, type: "DISMISS_SUGGESTION", suggestionId: payload.suggestionId, draftRevision: payload.draftRevision });
-    } catch { /* best-effort SW notification */ }
+    try { await this.messenger.sendMessage<unknown>({ version: 1, type: "DISMISS_SUGGESTION", suggestionId: payload.suggestionId, draftRevision: payload.draftRevision }); } catch { /* best-effort SW notification */ }
   }
 }

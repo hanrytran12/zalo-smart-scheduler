@@ -13,11 +13,19 @@ export const ExtractAutomaticRequestSchema = z
     requestId: z.string().trim().min(1).max(128),
     chatId: z.string().trim().min(1).max(128),
     messages: z.array(ChatMessageSchema).min(1).max(5),
+    focusFromIndex: z.number().int().nonnegative().optional(),
     referenceTimeISO: ValidIsoSchema,
     timezone: z.string().trim().min(1).max(64)
   })
   .strict()
   .superRefine((val, ctx) => {
+    if (val.focusFromIndex !== undefined && val.focusFromIndex >= val.messages.length) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["focusFromIndex"],
+        message: "focusFromIndex must be within messages bounds"
+      });
+    }
     if (!val.messages.every((m) => m.chatId === val.chatId)) {
       ctx.addIssue({
         code: "custom",

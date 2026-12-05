@@ -6,6 +6,7 @@ import type { ExtensionResponse } from "../domain/messages.js";
 import type { ChatMessage, ExtractionSource } from "../domain/schemas.js";
 import { DEFAULT_CONFIDENCE_THRESHOLD, type ExtractionRateLimiter, type LlmExtractor } from "../llm/extractor-port.js";
 import { prepareAutomaticExtraction, prepareContextMenuExtraction, prepareManualExtraction } from "../prefilter/pipeline.js";
+import { consolidateAutomaticDraft, reviseSuggestedRecord } from "./extraction-consolidator.js";
 import type { ServiceWorkerRuntimeStore } from "./runtime-store.js";
 
 export const SHARED_RATE_LIMIT_MAX_ATTEMPTS = 10;
@@ -26,6 +27,7 @@ export interface RunExtractionInput {
   readonly tabId: number | null;
   readonly chatId: string | null;
   readonly messages?: readonly ChatMessage[];
+  readonly focusFromIndex?: number;
   readonly rawText?: string;
   readonly referenceTimeISO: string;
   readonly timezone: string;
@@ -146,9 +148,13 @@ export class ExtractionOrchestrationHandler {
     const flight: ActiveFlight = { controller: new AbortController(), origin: input.origin, chatId: input.chatId };
     this.activeFlights.add(flight);
     try {
+      const droppedLead = Math.max(0, (input.messages?.length ?? redactedMessages.length) - redactedMessages.length);
+      const effectiveFocusIdx = input.origin === "automatic" && input.focusFromIndex !== undefined
+        ? Math.min(Math.max(0, input.focusFromIndex - droppedLead), Math.max(0, redactedMessages.length - 1)) : undefined;
       const extractor = this.createExtractor({ apiKey: settings.geminiApiKey, model: settings.model, rateLimiter: this.createSharedRateLimiter() });
       const result = await extractor.extract({
         messages: redactedMessages.map((m) => m.text), referenceTimeISO: input.referenceTimeISO, timezone: input.timezone,
+        ...(effectiveFocusIdx !== undefined && effectiveFocusIdx > 0 ? { focusFromIndex: effectiveFocusIdx } : {}),
         defaultDurationMinutes: settings.defaultDurationMinutes, confidenceThreshold: DEFAULT_CONFIDENCE_THRESHOLD, signal: flight.controller.signal
       });
       if (flight.controller.signal.aborted) return { ok: true, data: { status: "skipped" } };
@@ -161,17 +167,23 @@ export class ExtractionOrchestrationHandler {
         await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: result.confidence }, this.nowMs()), requireChatId);
         return { ok: true, data: { status: "not_found" } };
       }
-      const suggested = transitionSuggestionRecord(extracting, "Suggested", { draft: result.draft, confidence: result.confidence }, this.nowMs());
-      if (!(await this.store.commitSuggestionIfAuthorized(startGeneration, suggested, requireChatId)).committed) {
-        return { ok: true, data: { status: "skipped" } };
+      const focusTexts = redactedMessages.slice(effectiveFocusIdx ?? 0).map((m) => m.text);
+      const decision = input.origin === "automatic" && input.chatId !== null
+        ? consolidateAutomaticDraft({ incomingDraft: result.draft, existingChatRecords: await this.store.listSuggestionsForChat(input.chatId), focusTexts })
+        : ({ action: "create_new", draft: result.draft } as const);
+      if (decision.action === "drop_saved_repeat") {
+        await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: result.confidence }, this.nowMs()), requireChatId);
+        return { ok: true, data: { status: "not_found" } };
       }
-      return {
-        ok: true,
-        data: {
-          status: "suggested", suggestionId: suggested.suggestionId, draftRevision: suggested.draftRevision,
-          chatId: suggested.chatId, origin: suggested.origin, draft: result.draft, confidence: result.confidence
-        }
-      };
+      let committedRec: SuggestionRecord;
+      if (decision.action === "revise_existing") {
+        committedRec = reviseSuggestedRecord(decision.target, { draft: decision.draft, confidence: result.confidence, fingerprint }, this.nowMs());
+        await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: result.confidence }, this.nowMs()), requireChatId);
+      } else {
+        committedRec = transitionSuggestionRecord(extracting, "Suggested", { draft: decision.draft, confidence: result.confidence }, this.nowMs());
+      }
+      if (!(await this.store.commitSuggestionIfAuthorized(startGeneration, committedRec, requireChatId)).committed) return { ok: true, data: { status: "skipped" } };
+      return { ok: true, data: { status: "suggested", suggestionId: committedRec.suggestionId, draftRevision: committedRec.draftRevision, chatId: committedRec.chatId, origin: committedRec.origin, draft: decision.draft, confidence: result.confidence } };
     } finally {
       this.activeFlights.delete(flight);
     }

@@ -20,6 +20,7 @@ export interface ExtractionRequest {
   readonly messages: readonly string[];
   readonly referenceTimeISO: string;
   readonly timezone: string;
+  readonly focusFromIndex?: number;
   readonly defaultDurationMinutes?: number;
   readonly confidenceThreshold?: number;
   readonly signal?: AbortSignal;

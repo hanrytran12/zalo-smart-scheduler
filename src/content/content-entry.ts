@@ -1,7 +1,9 @@
 import { z } from "zod";
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
 import { EventDraftSchema, ExtractionSourceSchema } from "../domain/schemas.js";
-import { ContentRuntimeController, type ContentPushMessage, type ContentRuntimeMessenger } from "./content-controller.js";
+import {
+  ContentRuntimeController, DEFAULT_AUTOMATIC_DEBOUNCE_MS, type ContentPushMessage, type ContentRuntimeMessenger
+} from "./content-controller.js";
 import { DEFAULT_ZALO_SELECTORS, extractActiveChatDescriptor } from "./dom-selectors.js";
 
 export const ZALO_WEB_ORIGIN = "https://chat.zalo.me";
@@ -104,7 +106,7 @@ export function mountZaloContentScript(): ContentRuntimeController | null {
   if (!bootstrapContentBaseline(window.location.origin)) return null;
   const messenger = createChromeRuntimeMessenger();
   if (messenger === null) return null;
-  const controller = new ContentRuntimeController({ doc: document, messenger });
+  const controller = new ContentRuntimeController({ doc: document, messenger, debounceMs: DEFAULT_AUTOMATIC_DEBOUNCE_MS });
   controller.start();
   return controller;
 }

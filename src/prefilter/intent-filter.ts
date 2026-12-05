@@ -1,5 +1,5 @@
 import type { ChatMessage } from "../domain/schemas.js";
-import { normalizeVietnameseNfcLower } from "./text-normalize.js";
+import { normalizeVietnameseNfcLower, toAsciiVietnamese } from "./text-normalize.js";
 
 export type IntentSignal = "clock_time" | "date_cue" | "part_of_day" | "event_action" | "reschedule";
 
@@ -35,6 +35,9 @@ const RESCHEDULE_RE =
 
 const PAST_ONLY_RE =
   /(?<![\p{L}\d])(?:hôm\s+qua|hom\s+qua|hôm\s+kia|tuần\s+trước|tuan\s+truoc)(?![\p{L}\d])/iu;
+
+const OPEN_SCHEDULE_QUESTION_RE =
+  /\b(?:may gio|khi nao|hom nao|ngay nao|luc nao|bao gio|bua nao|thu may)\b/;
 
 function extractSignals(text: string): readonly IntentSignal[] {
   if (text.length === 0) {
@@ -89,6 +92,9 @@ export function evaluateVietnameseIntent(rawText: string): IntentEvaluation {
 
   if (PAST_ONLY_RE.test(text) && !hasDate && !hasReschedule) {
     return { shouldExtract: false, signals, reason: "PAST_TENSE_ONLY" };
+  }
+  if (!hasClock && OPEN_SCHEDULE_QUESTION_RE.test(toAsciiVietnamese(rawText))) {
+    return { shouldExtract: false, signals, reason: "OPEN_SCHEDULE_QUESTION" };
   }
   if (hasClock && (hasDate || hasAction || hasPart || hasReschedule)) {
     return { shouldExtract: true, signals, reason: "CLOCK_AND_CONTEXT" };

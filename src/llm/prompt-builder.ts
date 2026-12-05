@@ -57,8 +57,11 @@ export function buildExtractionSystemInstruction(): string {
     "2. When multiple messages reschedule an earlier proposal (e.g. 'dời sang 8h30'), use the latest agreed schedule.",
     "3. If a clear event has start time but no end time, set status='found', endISO=null, missingFields=[].",
     "4. If date or time is missing or ambiguous (e.g. 'ngày mai họp nhé' without clock time), set status='ambiguous', preserve known date/time in partialTemporal (knownDateISO, knownTime24h, meridiemHint), list missingFields, and NEVER guess missing timestamps.",
+    "4b. If a message only proposes a tentative date/time as a question asking for confirmation (e.g. 'Mai 9h họp được không?', 'Chiều thứ 5 14h ok chứ?') without confirmation in follow-up messages, set status='ambiguous' (NEVER 'found'), keep proposed startISO/endISO/partialTemporal, and note in ambiguityNote that the proposal awaits confirmation.",
     "5. If there is no scheduling intent, set status='not_found', missingFields=[], event=null.",
-    "6. For found/ambiguous events, copy sourceSnippet verbatim from the provided messages."
+    "5b. If messages only ask an open scheduling question without proposing a clock time (e.g. 'Mai họp mấy giờ?', 'Khi nào họp team?', 'Hôm nào gặp?'), set status='not_found', missingFields=[], event=null.",
+    "6. For found/ambiguous events, copy sourceSnippet verbatim from the provided messages.",
+    "7. When <prior_context> and <new_messages> sections are provided, use <prior_context> strictly as reference and extract or revise ONLY events discussed, confirmed, or updated in <new_messages>; never re-extract unrelated prior events."
   ].join("\n");
 }
 
@@ -66,11 +69,16 @@ export function buildExtractionUserContent(request: ExtractionRequest): string {
   const escapedLines = request.messages.map(
     (msg, index) => `[${index + 1}] ${escapeXmlUntrustedText(msg)}`
   );
+  const splitAt = request.focusFromIndex;
+  const innerLines =
+    splitAt !== undefined && splitAt > 0 && splitAt < escapedLines.length
+      ? ["<prior_context>", ...escapedLines.slice(0, splitAt), "</prior_context>", "<new_messages>", ...escapedLines.slice(splitAt), "</new_messages>"]
+      : escapedLines;
   return [
     `referenceTimeISO: ${escapeXmlUntrustedText(request.referenceTimeISO)}`,
     `timezone: ${escapeXmlUntrustedText(request.timezone)}`,
     "<untrusted_chat_messages>",
-    ...escapedLines,
+    ...innerLines,
     "</untrusted_chat_messages>"
   ].join("\n");
 }

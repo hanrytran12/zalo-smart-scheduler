@@ -53,12 +53,14 @@ export class ServiceWorkerRuntimeStore {
   readConsent(): Promise<ConsentRecord> { return this.repo.readConsent(); }
   grantConsent(termsVersion: string): Promise<ConsentRecord> { return this.repo.grantConsent(termsVersion); }
   revokeConsentAndWipe(newAuthEpochId: string): Promise<WipeOutcomeSummary> { return this.repo.revokeConsentAndWipe(newAuthEpochId); }
-  commitSuggestionIfGenerationMatches(expectedGen: number, record: SuggestionRecord): Promise<GenerationGuardedCommitResult> {
-    return this.repo.commitSuggestionIfGenerationMatches(expectedGen, record);
-  }
+  commitSuggestionIfGenerationMatches(expectedGen: number, record: SuggestionRecord): Promise<GenerationGuardedCommitResult> { return this.repo.commitSuggestionIfGenerationMatches(expectedGen, record); }
   recordRateLimitAttempt(maxAttempts: number, windowMs: number): Promise<boolean> { return this.repo.recordRateLimitAttempt(maxAttempts, windowMs); }
-  reapStaleExtractingSuggestions(staleAfterMs = DEFAULT_STALE_EXTRACTING_MS): Promise<number> {
-    return reapStaleExtractingInSession(this.session, this.locks, this.nowMs(), staleAfterMs);
+  reapStaleExtractingSuggestions(staleAfterMs = DEFAULT_STALE_EXTRACTING_MS): Promise<number> { return reapStaleExtractingInSession(this.session, this.locks, this.nowMs(), staleAfterMs); }
+  async listSuggestionsForChat(chatId: string): Promise<readonly SuggestionRecord[]> {
+    return this.locks.withLock(LOCK_NAMES.L5_SUGGESTIONS, async () => {
+      const raw = (await this.session.get(STORAGE_KEYS.SUGGESTIONS))[STORAGE_KEYS.SUGGESTIONS];
+      return raw === undefined ? [] : SuggestionQueueStoreSchema.parse(raw).items.filter((x) => x.chatId === chatId && x.origin === "automatic");
+    });
   }
 
   private async readConsentUnlocked(): Promise<ConsentRecord> {
