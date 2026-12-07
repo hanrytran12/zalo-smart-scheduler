@@ -7,11 +7,13 @@ import {
   type ExtractionRateLimiter,
   type ExtractionRequest,
   type ExtractionResult,
-  type LlmExtractor
+  type LlmExtractor,
+  type TokenUsage
 } from "./extractor-port.js";
 import {
   buildExtractionFailure,
   buildGeminiGenerateContentUrl,
+  mergeTokenUsage,
   postGeminiGenerateContent,
   sleepAbortable,
   validateExtractionRequest,
@@ -95,17 +97,18 @@ export class GeminiExtractor implements LlmExtractor {
     const deadlineMs = startMs + this.wallClockBudgetMs;
     let attemptsUsed = 0;
     let userPrompt = buildExtractionUserContent(request);
+    let tokenUsage: TokenUsage | undefined;
 
     while (attemptsUsed < MAX_EXTRACTION_HTTP_ATTEMPTS) {
       if (request.signal?.aborted) {
-        return buildExtractionFailure("CANCELLED_BY_WIPE", false, attemptsUsed, this.now(), "Extraction cancelled");
+        return buildExtractionFailure("CANCELLED_BY_WIPE", false, attemptsUsed, this.now(), "Extraction cancelled", undefined, tokenUsage);
       }
       const remainingMs = deadlineMs - this.now();
       if (remainingMs <= 0) {
-        return buildExtractionFailure("TIMEOUT", true, attemptsUsed, this.now(), "Wall-clock budget exceeded");
+        return buildExtractionFailure("TIMEOUT", true, attemptsUsed, this.now(), "Wall-clock budget exceeded", undefined, tokenUsage);
       }
       if (this.rateLimiter !== undefined && !(await this.rateLimiter.consumeAttempt()).allowed) {
-        return buildExtractionFailure("RATE_LIMITED", false, attemptsUsed, this.now(), "Shared rate limit reached");
+        return buildExtractionFailure("RATE_LIMITED", false, attemptsUsed, this.now(), "Shared rate limit reached", undefined, tokenUsage);
       }
 
       attemptsUsed += 1;
@@ -119,14 +122,14 @@ export class GeminiExtractor implements LlmExtractor {
 
       if (!outcome.ok) {
         if (outcome.kind === "aborted") {
-          return buildExtractionFailure("CANCELLED_BY_WIPE", false, attemptsUsed, this.now(), outcome.message);
+          return buildExtractionFailure("CANCELLED_BY_WIPE", false, attemptsUsed, this.now(), outcome.message, undefined, tokenUsage);
         }
         const status = outcome.httpStatus;
         if (status === 429) {
-          return buildExtractionFailure("RATE_LIMITED", false, attemptsUsed, this.now(), outcome.message, status);
+          return buildExtractionFailure("RATE_LIMITED", false, attemptsUsed, this.now(), outcome.message, status, tokenUsage);
         }
         if (status !== undefined && status >= 400 && status < 500) {
-          return buildExtractionFailure("PROVIDER_ERROR", false, attemptsUsed, this.now(), outcome.message, status);
+          return buildExtractionFailure("PROVIDER_ERROR", false, attemptsUsed, this.now(), outcome.message, status, tokenUsage);
         }
         const jitterUnit = Math.min(1, Math.max(0, this.random()));
         const delay = Math.round(this.retryBaseMs + jitterUnit * this.retryJitterMs);
@@ -134,28 +137,29 @@ export class GeminiExtractor implements LlmExtractor {
           await this.sleep(delay, request.signal);
           continue;
         }
-        return buildExtractionFailure(outcome.kind === "timeout" ? "TIMEOUT" : "PROVIDER_ERROR", true, attemptsUsed, this.now(), outcome.message, status);
+        return buildExtractionFailure(outcome.kind === "timeout" ? "TIMEOUT" : "PROVIDER_ERROR", true, attemptsUsed, this.now(), outcome.message, status, tokenUsage);
       }
 
+      tokenUsage = mergeTokenUsage(tokenUsage, outcome.tokenUsage);
       if (outcome.blockReason !== null) {
-        return buildExtractionFailure("PROVIDER_ERROR", false, attemptsUsed, this.now(), `Gemini blocked prompt: ${outcome.blockReason}`, outcome.httpStatus);
+        return buildExtractionFailure("PROVIDER_ERROR", false, attemptsUsed, this.now(), `Gemini blocked prompt: ${outcome.blockReason}`, outcome.httpStatus, tokenUsage);
       }
       const finish = validateFinishReason(outcome.finishReason);
       if (!finish.ok) {
-        return buildExtractionFailure(finish.code, false, attemptsUsed, this.now(), finish.message, outcome.httpStatus);
+        return buildExtractionFailure(finish.code, false, attemptsUsed, this.now(), finish.message, outcome.httpStatus, tokenUsage);
       }
 
       const validated = validateAndNormalizeGeminiPayload(outcome.text, request);
       if (validated.ok) {
-        return { ...validated, attemptsUsed, latencyMs: Math.max(0, this.now() - startMs) };
+        return { ...validated, attemptsUsed, latencyMs: Math.max(0, this.now() - startMs), ...(tokenUsage !== undefined ? { tokenUsage } : {}) };
       }
       if (attemptsUsed < MAX_EXTRACTION_HTTP_ATTEMPTS && deadlineMs - this.now() > MIN_RETRY_WINDOW_MS) {
         userPrompt = buildRepairUserContent(request, outcome.text, validated.errors);
         continue;
       }
-      return buildExtractionFailure(validated.code, false, attemptsUsed, this.now(), validated.errors[0] ?? "Validation failed");
+      return buildExtractionFailure(validated.code, false, attemptsUsed, this.now(), validated.errors[0] ?? "Validation failed", outcome.httpStatus, tokenUsage);
     }
-    return buildExtractionFailure("PROVIDER_ERROR", false, attemptsUsed, this.now(), "Retry budget exhausted");
+    return buildExtractionFailure("PROVIDER_ERROR", false, attemptsUsed, this.now(), "Retry budget exhausted", undefined, tokenUsage);
   }
 
   async testConnection(signal?: AbortSignal): Promise<ConnectionTestResult> {

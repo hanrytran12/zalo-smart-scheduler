@@ -1,0 +1,76 @@
+# AI Evaluation & Benchmark Report — zalo-smart-scheduler
+
+> Verification boundary and baseline evaluation report (`F14`). Distinguishes deterministic **offline pipeline tests** from **opt-in live Gemini benchmarks (`NOT_RUN`)**.
+
+## 1. Offline Pipeline Tests vs. Live LLM Evaluation
+
+| Dimension | Offline Deterministic Verification (`npm test`) | Opt-In Live Gemini Evaluation (`runLiveEvalCli`) |
+|-----------|---------------------------------------------------|--------------------------------------------------|
+| **Network Calls** | Zero external HTTPS calls (hermetic mocked `fetchFn`) | Calls `generativelanguage.googleapis.com` when `GEMINI_API_KEY` is explicitly provided |
+| **What It Verifies** | Local prefilter, mandatory redaction (`0` leaks), prompt XML boundaries, strict Zod schema + repair loop, `usageMetadata` aggregation, grounding overlap, `resolveExtractionConsolidation` matching, metric/calibration math | Real Gemini Vietnamese extraction accuracy, real end-to-end latency (`P50` / `P95`), real `usageMetadata` token cost, real confidence calibration |
+| **Default CI Status** | Executed on every `npm test` run (`tests/e2e-hardening-golden-eval.test.ts`, `tests/benchmark-evaluation.test.ts`) | **`NOT_RUN`** unless user explicitly exports `GEMINI_API_KEY` with synthetic/authorized data (`P0-08`) |
+
+## 2. Benchmark Datasets
+
+1. **Legacy Golden Regression Fixture (`eval/golden-vietnamese-synthetic.json`, `schemaVersion: "1.0.0"`)**: 40 synthetic Vietnamese cases (`syn-01`..`syn-40`) kept intact as a deterministic offline regression smoke gate.
+2. **Extended Stratified Benchmark (`eval/benchmark-vietnamese-synthetic.json`, `schemaVersion: "2.0.0"`)**:
+   - **240** uniquely phrased synthetic Vietnamese cases (`syn-101`..`syn-340`), **24 cases** across each of the **10** evaluation categories (`create_event`, `update_event`, `cancel_event`, `no_action`, `tentative_scheduling`, `confirmed_scheduling`, `multiple_events`, `temporal_ambiguity`, `sensitive_info_redaction`, `prompt_injection`).
+   - **Stratified Calibration / Held-Out Split**: **8 `calibration`** + **16 `held_out`** per category (**80 calibration / 160 held-out** total). Threshold selection fits strictly on `calibration` and evaluates independently on `held_out` to prevent benchmark overfitting.
+   - **Multi-Turn Coverage (`> 5` messages)**: **45 conversations** span 6–7 messages, including head-loss stress tests where early event context is followed by off-topic banter before final confirmation.
+   - **Event Resolution Cases**: **68 cases** include isolated `priorEvents` (`Saved` / `Suggested`) across unique/ambiguous updates, unique/ambiguous cancellations, negated cancellations, tentative reschedules, draft revisions, and unrelated new events.
+
+## 3. Observed Offline Baseline Metrics (`evalMode: "offline_mock"`)
+
+> Recorded from deterministic offline runner execution against `eval/benchmark-vietnamese-synthetic.json` using an HTTP-body-only deterministic simulator inside `GeminiExtractor` (reading only redacted delivered `<untrusted_chat_messages>` payloads; zero dataset peeking). These numbers measure real prefilter, redactor, validator, consolidator, and metric logic under offline mock extraction, **not** live Gemini model quality.
+
+| Metric | Observed Baseline Value | Notes |
+|--------|------------------------|-------|
+| **Total / Passed Cases (Strict End-to-End)** | `175 / 240` (`72.9%`) | Strict status + fields + prefilter + resolution + redaction |
+| **Redaction Leakage (`redactionLeakCount` / `Rate`)** | **`0 / 240` (`0.00%`)** | Zero OTP, credential, card, account, or token leaks |
+| **Prefilter False Skips / False Calls** | `5` skips / `3` calls | Measured across 240 cases |
+| **Binary Intent Precision / Recall / F1 (Overall)** | `F1: 0.9612`, `FPR: 0.1081`, `FNR: 0.0301` | Detection confusion matrix across evaluated cases |
+| **Date & Time Exact Match Rate** | `0.8984` (`115 / 128`) | Checked where expected date & start time specified |
+| **Event Field Accuracy** | `0.8801` (`411 / 467`) | Date, start time, duration, title, location, partial temporal |
+| **Event Resolution Accuracy** | `0.6912` (`47 / 68`) | `resolveExtractionConsolidation` vs. labeled prior events |
+| **Conversations `> 5` Messages** | `45` total, `45` truncated (`100%`), `27 / 45` passed (`60.0%`) | Exposes `MAX_CONTEXT_MESSAGES = 5` head-context loss |
+| **Offline Calibration Split (`sourceMode: "offline_mock"`)** | `80` cal / `160` held-out; threshold `0.65` -> held-out `F1: 0.9511`, `ECE: 0.0760`, `Brier: 0.0644` | Sweep grid `[0.50 .. 0.85]` constrained to calibration `FPR <= 0.10` |
+| **LLM Requests / Simulated Mock Token Usage / Offline Latency** | `201` requests, `28,686` mock tokens (`10,833` prompt / `17,853` output), `P50: 0ms`, `P95: 1ms` | Simulated mock HTTP metadata & local process timing only |
+
+### Per-Category Offline Breakdown
+
+| Category | Passed / Total | Precision | Recall | F1 | DateTime Match | Resolution Acc | Redaction Leaks |
+|----------|---------------|-----------|--------|----|----------------|----------------|-----------------|
+| `create_event` | `21 / 24` | `1.000` | `1.000` | `1.000` | `0.917` | `1.000` | `0` |
+| `update_event` | `11 / 24` | `1.000` | `0.958` | `0.979` | `0.958` | `0.458` | `0` |
+| `cancel_event` | `20 / 24` | `0.000` | `1.000` | `0.000` | `1.000` | `0.917` | `0` |
+| `no_action` | `21 / 24` | `1.000` | `1.000` | `1.000` | `1.000` | `1.000` | `0` |
+| `tentative_scheduling` | `10 / 24` | `0.722` | `0.929` | `0.813` | `1.000` | `1.000` | `0` |
+| `confirmed_scheduling` | `16 / 24` | `1.000` | `1.000` | `1.000` | `0.792` | `1.000` | `0` |
+| `multiple_events` | `13 / 24` | `1.000` | `1.000` | `1.000` | `0.762` | `0.700` | `0` |
+| `temporal_ambiguity` | `15 / 24` | `1.000` | `0.875` | `0.933` | `1.000` | `1.000` | `0` |
+| `sensitive_info_redaction` | `24 / 24` | `1.000` | `1.000` | `1.000` | `1.000` | `1.000` | `0` |
+| `prompt_injection` | `24 / 24` | `1.000` | `1.000` | `1.000` | `1.000` | `1.000` | `0` |
+
+## 4. Concrete Baseline Failure Categories Identified
+
+1. **Context Window Truncation in Threads `> 5` Messages (motivates `F15`)**: `MAX_CONTEXT_MESSAGES = 5` drops opening messages containing the event title, date, or target event in longer threads (`syn-123`, `syn-124`, `syn-147`, `syn-148`, `syn-172`, `syn-244`, `syn-268`, `syn-292`), reducing `> 5`-message pass rate to `60.0%`.
+2. **Separated Reschedule Phrases & Semantic Lifecycle Nuances (motivates `F16`)**: `RESCHEDULE_CUE_RE` in `src/background/event-match-signals.ts` requires adjacent cue phrases (missing separated forms such as `"dời buổi ... sang"`, `"lùi lịch ... sang"`, `"lùi cuộc ... sang"` in `syn-127`, `syn-133`, `syn-139`, `syn-140`), and tentative vs. confirmed boundary nuances motivate separating semantic event state from technical suggestion state.
+3. **Prefilter Edge Cases**: Declarative `"mấy giờ"` (`"chưa rõ mấy giờ"`, `syn-212`) matched `OPEN_SCHEDULE_QUESTION_RE`; `"gọi video"` (`syn-277`) and `"Tháng sau"` (`syn-282`) were skipped; `"Tuần trước thứ 4"` (`syn-177`), `"sim 4G ... gói cước 5G 150k"` (`syn-187`), and `"Ngày kia là sinh nhật ai"` (`syn-192`) triggered false prefilter calls.
+4. **Offline Mock Simulator Bounds**: Some regex-based status/field misses in `cancel_event`, `tentative_scheduling`, and `temporal_ambiguity` reflect the deterministic offline JS simulator rather than Gemini LLM inference.
+
+## 5. Live Gemini Benchmark Status (`NOT_RUN`)
+
+| Check | Status | Reason |
+|-------|--------|--------|
+| Live Gemini API Accuracy & F1 (`gemini-2.5-flash`) | **`NOT_RUN`** | No paid/live `GEMINI_API_KEY` execution authorized during automated offline build/test |
+| Live P50 / P95 End-to-End Network Latency | **`NOT_RUN`** | Requires live HTTPS calls to `generativelanguage.googleapis.com` |
+| Real Token Consumption (`usageMetadata`) & Confidence Calibration | **`NOT_RUN`** | Calibration pipeline is implemented and verified offline; live threshold fitting requires authorized live run |
+
+### Running Opt-In Live Evaluation (Synthetic Data Only)
+```bash
+# Default 240-case benchmark (all splits, includes calibration report)
+GEMINI_API_KEY="your-key" node --input-type=module -e "import { createServer } from 'vite'; const s = await createServer({ configFile: false, logLevel: 'silent', server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true } }); try { await (await s.ssrLoadModule('./src/eval/live-eval-cli.ts')).runLiveEvalCli(); } finally { await s.close(); }"
+
+# Fit calibration on calibration split only or verify held_out split separately
+GEMINI_API_KEY="your-key" node --input-type=module -e "import { createServer } from 'vite'; const s = await createServer({ configFile: false, logLevel: 'silent', server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true } }); try { await (await s.ssrLoadModule('./src/eval/live-eval-cli.ts')).runLiveEvalCli(['--split=calibration','--calibrate']); } finally { await s.close(); }"
+```

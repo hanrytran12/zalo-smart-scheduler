@@ -38,4 +38,4 @@
 - `src/content/`: `conversation-resolver.ts`, `dom-selectors.ts`, `dom-message-tracker.ts`, `zalo-dom-adapter.ts`, `suggestion-queue.ts`, `card-edit-state.ts`, `card-candidate-dom.ts`, `card-dom.ts`, `suggestion-card.ts`, `content-trigger-sync.ts`, `content-controller.ts`, `content-entry.ts`.
 - `src/background/`: `sender-guard.ts`, `scoped-wipe.ts`, `runtime-store.ts`, `event-match-signals.ts`, `extraction-consolidator.ts`, `extraction-handler.ts`, `orchestrator-calendar-ops.ts`, `orchestrator.ts`, `service-worker.ts`.
 - `src/ui/`: `shared/{Icons.tsx,runtime-bridge.ts,ui-theme.css}`, `popup/{index.html,main.tsx,popup.css,PopupApp.tsx}`, `options/{index.html,main.tsx,options.css,OptionsApp.tsx}`.
-- `src/eval/`: `golden-runner.ts`, `live-eval-cli.ts` (`eval/golden-vietnamese-synthetic.json`).
+- `src/eval/`: `eval-schema.ts`, `calibration.ts`, `eval-metrics.ts`, `eval-grader.ts`, `golden-runner.ts`, `live-eval-cli.ts` (`eval/golden-vietnamese-synthetic.json`, `eval/benchmark-vietnamese-synthetic.json`).

@@ -26,6 +26,12 @@ export interface ExtractionRequest {
   readonly signal?: AbortSignal;
 }
 
+export interface TokenUsage {
+  readonly promptTokens: number;
+  readonly outputTokens: number;
+  readonly totalTokens: number;
+}
+
 export interface ExtractionSuccessResult {
   readonly ok: true;
   readonly status: "found" | "ambiguous" | "not_found";
@@ -35,12 +41,14 @@ export interface ExtractionSuccessResult {
   readonly groundingScore: number | null;
   readonly attemptsUsed: number;
   readonly latencyMs: number;
+  readonly tokenUsage?: TokenUsage;
 }
 
 export interface ExtractionFailureResult {
   readonly ok: false;
   readonly error: ExtractionFailureMeta;
   readonly httpStatus?: number;
+  readonly tokenUsage?: TokenUsage;
   readonly message: string;
 }
 

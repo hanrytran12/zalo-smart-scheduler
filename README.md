@@ -23,13 +23,15 @@ Optional build-time env vars (`.env.example`):
 - [Product Specification](docs/PRODUCT.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Reliability & Verification](docs/RELIABILITY.md)
+- [AI Evaluation & Benchmark](docs/EVALUATION.md)
 - [Development Roadmap](docs/ROADMAP.md)
 
 ## Optional Synthetic-Only Live Gemini Evaluation (Manual Opt-In)
-Evaluates only the synthetic 40-case dataset (`eval/golden-vietnamese-synthetic.json`, IDs `syn-*`) against the Gemini API (`p95 < 3,000ms` runtime target; **not** part of default CI; without `GEMINI_API_KEY` it safely outputs `NOT_RUN_MISSING_KEY`):
+Evaluates only synthetic datasets (240-case stratified `eval/benchmark-vietnamese-synthetic.json` by default, or legacy 40-case `eval/golden-vietnamese-synthetic.json` via `--dataset`, IDs `syn-*`) against the Gemini API (`p95 < 3,000ms` runtime target; **not** part of default CI; without `GEMINI_API_KEY` it safely outputs `NOT_RUN_MISSING_KEY`):
 ```bash
 GEMINI_API_KEY="your-key" node --input-type=module -e "import { createServer } from 'vite'; const s = await createServer({ configFile: false, logLevel: 'silent', server: { middlewareMode: true }, optimizeDeps: { noDiscovery: true } }); try { await (await s.ssrLoadModule('./src/eval/live-eval-cli.ts')).runLiveEvalCli(); } finally { await s.close(); }"
 ```
+Optional CLI flags: `--dataset <path>`, `--split=all|calibration|held_out`, `--model <id>`, `--threshold <0..1>`, `--calibrate`.
 
 ## Real Google Chrome MV3 Unpacked Verification (`NOT_RUN` Offline)
 Real browser execution and live Google OAuth/Gemini API calls remain `NOT_RUN` in this automated offline workspace. Run this manual checklist in Chrome after `npm run build`:
