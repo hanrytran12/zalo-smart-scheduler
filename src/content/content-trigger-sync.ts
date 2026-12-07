@@ -1,5 +1,5 @@
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
-import { EventDraftSchema, ExtractionSourceSchema, type ChatMessage, type EventDraft, type ExtractionSource } from "../domain/schemas.js";
+import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema, type ChatMessage, type EventDraft, type ExtractionSource, type SavedEventTarget } from "../domain/schemas.js";
 import { normalizeWhitespace, toAsciiVietnamese } from "../prefilter/text-normalize.js";
 import type { ZaloDomSelectors } from "./dom-selectors.js";
 import type { QueuedSuggestionItem } from "./suggestion-queue.js";
@@ -35,10 +35,12 @@ export interface ContentExtractionReply {
   readonly origin?: ExtractionSource;
   readonly draft?: EventDraft;
   readonly confidence?: number | null;
+  readonly targetEvent?: SavedEventTarget | null;
 }
 
 export interface ContentCalendarSaveReply {
   readonly saved?: boolean;
+  readonly deleted?: boolean;
   readonly calendarEventId?: string;
   readonly htmlLink?: string | null;
   readonly fallbackTemplateUrl?: string | null;
@@ -146,19 +148,24 @@ export function formatReferenceTimeIso(nowMs: number, offset: string): string {
 export function parseValidSuggestionReply(
   response: ExtensionResponse<ContentExtractionReply>,
   expectedChatId: string
-): { readonly suggestionId: string; readonly draftRevision: number; readonly origin: ExtractionSource; readonly draft: EventDraft; readonly confidence: number | null } | null {
+): { readonly suggestionId: string; readonly draftRevision: number; readonly origin: ExtractionSource; readonly draft: EventDraft; readonly confidence: number | null; readonly targetEvent?: SavedEventTarget } | null {
   if (!response.ok || response.data.status !== "suggested" || typeof response.data.suggestionId !== "string" || response.data.suggestionId.trim().length === 0) return null;
   if (response.data.chatId !== undefined && response.data.chatId !== null && response.data.chatId !== expectedChatId) return null;
   const parsedDraft = EventDraftSchema.safeParse(response.data.draft);
   if (!parsedDraft.success) return null;
+  let targetEvent: SavedEventTarget | undefined;
+  if (response.data.targetEvent !== undefined && response.data.targetEvent !== null) {
+    const parsedTarget = SavedEventTargetSchema.safeParse(response.data.targetEvent);
+    if (!parsedTarget.success) return null;
+    targetEvent = parsedTarget.data;
+  }
   const parsedOrigin = response.data.origin !== undefined ? ExtractionSourceSchema.safeParse(response.data.origin) : null;
   const rev = typeof response.data.draftRevision === "number" && Number.isInteger(response.data.draftRevision) && response.data.draftRevision >= 0 ? response.data.draftRevision : 0;
   return {
-    suggestionId: response.data.suggestionId,
-    draftRevision: rev,
-    origin: parsedOrigin?.success ? parsedOrigin.data : "automatic",
-    draft: parsedDraft.data,
-    confidence: typeof response.data.confidence === "number" ? response.data.confidence : null
+    suggestionId: response.data.suggestionId, draftRevision: rev,
+    origin: parsedOrigin?.success ? parsedOrigin.data : "automatic", draft: parsedDraft.data,
+    confidence: typeof response.data.confidence === "number" ? response.data.confidence : null,
+    ...(targetEvent !== undefined ? { targetEvent } : {})
   };
 }
 

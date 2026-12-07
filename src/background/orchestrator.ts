@@ -1,10 +1,10 @@
 import type { GoogleCalendarClient } from "../calendar/calendar-client.js";
 import type { ContentCalendarSaveReply, ContentPushMessage } from "../content/content-controller.js";
-import { transitionSuggestionRecord } from "../domain/lifecycle.js";
 import { createPrivacySafeLogger, type PrivacySafeLogger } from "../domain/logger.js";
 import { parseExtensionRequest, type ExtensionRequest, type ExtensionResponse } from "../domain/messages.js";
 import { StorageIsolationError } from "../domain/storage-barrier.js";
 import { ExtractionOrchestrationHandler, type LlmExtractorFactory } from "./extraction-handler.js";
+import { executeOrchestratedDelete, executeOrchestratedSaveOrUpdate } from "./orchestrator-calendar-ops.js";
 import type { ServiceWorkerRuntimeStore } from "./runtime-store.js";
 import { classifyExtensionSender, isRequestAllowedForSender, type ClassifiedSender, type RuntimeSenderLike } from "./sender-guard.js";
 
@@ -99,6 +99,7 @@ export class ServiceWorkerOrchestrator {
       return this.extraction.runExtraction({ origin: "manual_input", tabId: null, chatId: null, rawText: req.text, referenceTimeISO: req.referenceTimeISO, timezone: req.timezone });
     }
     if (req.type === "CREATE_CALENDAR_EVENT") return this.handleCreateCalendarEvent(req, sender);
+    if (req.type === "DELETE_CALENDAR_EVENT") return this.handleDeleteCalendarEvent(req, sender);
     if (req.type === "DISMISS_SUGGESTION") return this.handleDismissSuggestion(req, sender);
     if (req.type === "TOGGLE_CHAT_OPT_IN") return this.handleToggleChatOptIn(req);
     if (req.type === "SET_CONSENT") return this.handleSetConsent(req);
@@ -163,21 +164,12 @@ export class ServiceWorkerOrchestrator {
     } catch (err) { return this.toStorageError(err); }
   }
 
-  private async handleCreateCalendarEvent(req: Extract<ExtensionRequest, { readonly type: "CREATE_CALENDAR_EVENT" }>, sender: ClassifiedSender): Promise<ExtensionResponse<ContentCalendarSaveReply>> {
-    try { await this.store.ensureBarrierReady("create-calendar-event"); } catch (err) { return this.toStorageError(err); }
-    if (this.bootReconcilePromise !== null) await this.bootReconcilePromise;
-    const claimed = await this.store.claimSuggestionForSaving(req.suggestionId, sender.kind, sender.tabId, req.expectedChatId, req.draftRevision);
-    if (!claimed.ok) return { ok: false, error: { code: claimed.code, message: claimed.message, retryable: false } };
-    const { startGeneration, savingRecord } = claimed;
-    const write = await this.calendarClient.createEventIdempotent({ suggestionId: savingRecord.suggestionId, fingerprint: savingRecord.fingerprint, draft: req.draft });
-    if (write.ok) {
-      const saved = transitionSuggestionRecord(savingRecord, "Saved", { calendarEventId: write.calendarEventId, htmlLink: write.htmlLink }, this.nowMs());
-      const committed = await this.store.commitSuggestionIfGenerationMatches(startGeneration, saved);
-      if (committed.committed) await this.store.recordMessageDedupeIfGenerationMatches(startGeneration, savingRecord.fingerprint, "saved");
-      return { ok: true, data: { saved: true, calendarEventId: write.calendarEventId, htmlLink: write.htmlLink, fallbackTemplateUrl: null, errorMessage: null } };
-    }
-    await this.store.commitSuggestionIfGenerationMatches(startGeneration, transitionSuggestionRecord(savingRecord, "Failed", { failure: write.error, calendarEventId: write.error.calendarEventId }, this.nowMs()));
-    return { ok: true, data: { saved: false, calendarEventId: write.error.calendarEventId ?? undefined, htmlLink: null, fallbackTemplateUrl: write.error.fallbackTemplateUrl, errorMessage: write.message } };
+  private handleCreateCalendarEvent(req: Extract<ExtensionRequest, { readonly type: "CREATE_CALENDAR_EVENT" }>, sender: ClassifiedSender): Promise<ExtensionResponse<ContentCalendarSaveReply>> {
+    return executeOrchestratedSaveOrUpdate({ store: this.store, calendarClient: this.calendarClient, nowMs: this.nowMs, awaitBootReconcile: () => this.bootReconcilePromise ?? Promise.resolve() }, req, sender);
+  }
+
+  private handleDeleteCalendarEvent(req: Extract<ExtensionRequest, { readonly type: "DELETE_CALENDAR_EVENT" }>, sender: ClassifiedSender): Promise<ExtensionResponse<ContentCalendarSaveReply>> {
+    return executeOrchestratedDelete({ store: this.store, calendarClient: this.calendarClient, nowMs: this.nowMs, awaitBootReconcile: () => this.bootReconcilePromise ?? Promise.resolve() }, req, sender);
   }
 
   private async handleDismissSuggestion(req: Extract<ExtensionRequest, { readonly type: "DISMISS_SUGGESTION" }>, sender: ClassifiedSender): Promise<ExtensionResponse<{ readonly dismissed: true }>> {

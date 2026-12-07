@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
-import { EventDraftSchema, ExtractionSourceSchema } from "../domain/schemas.js";
+import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema } from "../domain/schemas.js";
 import {
   ContentRuntimeController, DEFAULT_AUTOMATIC_DEBOUNCE_MS, type ContentPushMessage, type ContentRuntimeMessenger
 } from "./content-controller.js";
@@ -19,7 +19,8 @@ const QueuedSuggestionItemSchema = z
     status: z.enum(["suggested", "saving", "saved", "failed"]),
     errorMessage: z.string().max(240).nullable(),
     fallbackTemplateUrl: z.string().max(2048).nullable(),
-    htmlLink: z.string().max(2048).nullable()
+    htmlLink: z.string().max(2048).nullable(),
+    targetEvent: SavedEventTargetSchema.nullable().optional()
   })
   .strict();
 

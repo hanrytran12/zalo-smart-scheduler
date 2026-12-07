@@ -125,38 +125,27 @@ describe("extension-runtime: React 19 Popup (Consent, Opt-In, Manual Draft Recov
     expect(sent.some((r) => r.type === "CLEAR_LOCAL_DATA" && r.scope === "history")).toBe(true);
   });
 
-  it("recovers Manual Input draft across Popup reopen, disables Save until ambiguous draft completed, and renders safe UTC Template URL fallback", async () => {
-    const { bridge, getDraft } = createMockBridge({ consent: true, saveReturnsFallback: true });
+  it("omits Manual Input from PopupApp and supports Google OAuth connect/disconnect and consent revocation", async () => {
+    const { bridge, sent } = createMockBridge({ consent: true });
     container = document.createElement("div");
     document.body.appendChild(container);
     activeRoot = createRoot(container);
 
     await act(async () => { activeRoot!.render(createElement(StrictMode, null, createElement(PopupApp, { bridge, fallbackOffset: "+07:00" }))); });
-    const textarea = container.querySelector<HTMLTextAreaElement>("#zss-manual-text")!;
-    await act(async () => { setNativeValue(textarea, "Chiều mai họp nhóm"); });
-    expect(getDraft()).toBe("Chiều mai họp nhóm");
+    expect(container.querySelector("#zss-manual-text")).toBeNull();
+    expect(container.textContent).not.toContain("Nhập thủ công");
 
-    // Simulate Popup close and reopen -> draft recovered automatically
-    await act(async () => { activeRoot!.unmount(); });
-    activeRoot = createRoot(container);
-    await act(async () => { activeRoot!.render(createElement(StrictMode, null, createElement(PopupApp, { bridge, fallbackOffset: "+07:00" }))); });
-    expect(container.querySelector<HTMLTextAreaElement>("#zss-manual-text")?.value).toBe("Chiều mai họp nhóm");
+    const connectBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Kết nối Google")!;
+    await act(async () => { connectBtn.click(); });
+    expect(sent.some((r) => r.type === "AUTH_CONNECT")).toBe(true);
 
-    const extractBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Trích xuất"))!;
-    await act(async () => { extractBtn.click(); });
+    const disconnectBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Ngắt kết nối Google")!;
+    await act(async () => { disconnectBtn.click(); });
+    expect(sent.some((r) => r.type === "AUTH_DISCONNECT")).toBe(true);
 
-    const saveBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent === "Lưu Calendar")!;
-    expect(saveBtn.disabled).toBe(true);
-    await act(async () => {
-      setNativeValue(container!.querySelector<HTMLInputElement>("input[name='startTime']")!, "15:00");
-      setNativeValue(container!.querySelector<HTMLInputElement>("input[name='endTime']")!, "16:00");
-    });
-    expect(saveBtn.disabled).toBe(false);
-    await act(async () => { saveBtn.click(); });
-
-    const fallbackLink = container.querySelector<HTMLAnchorElement>("a[href*='calendar.google.com/calendar/render']");
-    expect(fallbackLink).not.toBeNull();
-    expect(fallbackLink?.href).toContain("action=TEMPLATE");
+    const revokeBtn = Array.from(container.querySelectorAll("button")).find((b) => b.textContent?.includes("Thu hồi đồng ý"))!;
+    await act(async () => { revokeBtn.click(); });
+    expect(sent.some((r) => r.type === "SET_CONSENT" && r.granted === false)).toBe(true);
   });
 
   it("saves BYOK API key without rendering raw key, tests Gemini connection, and displays Privacy/Paid-Unpaid disclosure in OptionsApp", async () => {

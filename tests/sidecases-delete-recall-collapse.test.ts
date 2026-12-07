@@ -171,9 +171,11 @@ describe("Side Case Branch 1 & 2: Delete/Recall & Expand/Collapse Sync", () => {
     vi.useFakeTimers();
     const list = mountChat("chat-4", [{ id: "m0", text: "Hi", ts: 1_000 }]);
     const sent: ExtensionRequest[] = [];
+    let markSent: (() => void) | null = null;
+    const firstSent = new Promise<void>((r) => { markSent = r; });
     const controller = new ContentRuntimeController({
       doc: document, debounceMs: 2_500, nowMs: () => 50_000, fallbackOffset: "+07:00",
-      messenger: { async sendMessage<T>(req: ExtensionRequest): Promise<ExtensionResponse<T>> { sent.push(req); return { ok: true, data: { status: "not_found" } as unknown as T }; } }
+      messenger: { async sendMessage<T>(req: ExtensionRequest): Promise<ExtensionResponse<T>> { sent.push(req); markSent?.(); return { ok: true, data: { status: "not_found" } as unknown as T }; } }
     });
     controller.start();
     list.appendChild(msgNode("b1", "Mai có buổi họp team", 10_000));
@@ -182,8 +184,7 @@ describe("Side Case Branch 1 & 2: Delete/Recall & Expand/Collapse Sync", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(sent).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(2_000);
-    await Promise.resolve();
-    await vi.advanceTimersByTimeAsync(10);
+    await firstSent;
     expect(sent).toHaveLength(1);
     const b3 = msgNode("b3", "Ngày kia 15h họp gấp", 11_000);
     list.appendChild(b3);

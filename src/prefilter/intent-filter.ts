@@ -28,10 +28,10 @@ const PART_OF_DAY_RE =
   /(?<![\p{L}\d])(?:sáng|sang|trưa|trua|chiều|chieu|tối|toi\s+(?:nay|mai|t[2-7]|thứ|thu))(?![\p{L}\d])/iu;
 
 const EVENT_ACTION_RE =
-  /(?<![\p{L}\d])(?:họp|hop|meeting|meet|hẹn|hen|lịch|lich|gặp|gap|phỏng\s+vấn|phong\s+van|interview|review|demo|call|zoom|google\s+meet|teams|deadline|nộp|nop|khám|kham|tiêm|tiem|ăn\s+tối|an\s+toi|ăn\s+trưa|an\s+trua|đi\s+ăn|di\s+an|cà\s+phê|ca\s+phe|cafe|coffee|sinh\s+nhật|sinh\s+nhat|sự\s+kiện|su\s+kien|nhắc\s+lịch|nhac\s+lich|đặt\s+lịch|dat\s+lich|chốt\s+lịch|chot\s+lich|chốt|chot|bảo\s+vệ|bao\s+ve|báo\s+cáo|bao\s+cao|seminar|workshop|training|chuyến\s+bay|chuyen\s+bay|check\s*in)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(?:họp|hop|meeting|meet|hẹn|hen|lịch|lich|gặp|gap|phỏng\s+vấn|phong\s+van|interview|review|demo|call|zoom|google\s+meet|teams|deadline|nộp|nop|khám|kham|tiêm|tiem|ăn\s+tối|an\s+toi|ăn\s+trưa|an\s+trua|đi\s+ăn|di\s+an|cà\s+phê|ca\s+phe|cafe|coffee|sinh\s+nhật|sinh\s+nhat|sự\s+kiện|su\s+kien|nhắc\s+lịch|nhac\s+lich|đặt\s+lịch|dat\s+lich|chốt\s+lịch|chot\s+lich|chốt|chot|bảo\s+vệ|bao\s+ve|báo\s+cáo|bao\s+cao|seminar|workshop|training|chuyến\s+bay|chuyen\s+bay|check\s*in|chạy\s+bộ|chay\s+bo|tập\s+gym|tap\s+gym|tập\s+thể\s+dục|tap\s+the\s+duc|đá\s+bóng|da\s+bong|đi\s+bơi|di\s+boi|cầu\s+lông|cau\s+long|tennis|pickleball|yoga|đi\s+chơi|di\s+choi|đi\s+thi|di\s+thi|học\s+nhóm|hoc\s+nhom|nhậu|nhau|tiệc|tiec)(?![\p{L}\d])/iu;
 
 const RESCHEDULE_RE =
-  /(?<![\p{L}\d])(?:dời|doi\s+(?:sang|qua|lại|lai|giờ|gio|lịch|lich)|lùi|lui\s+(?:sang|qua|lại|lai)|đổi\s+(?:giờ|lịch|ngày|sang|qua)|chuyển\s+(?:sang|qua)|chuyen\s+(?:sang|qua)|hủy\s+lịch|huy\s+lich|hoãn|hoan|thôi\s+(?:dời|doi|lùi|lui|đổi|sang|qua|lúc|luc|\d)|thoi\s+(?:doi|lui|sang|qua|luc|\d))(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(?:dời|doi\s+(?:sang|qua|lại|lai|giờ|gio|lịch|lich)|lùi|lui\s+(?:sang|qua|lại|lai|thành|thanh)|(?:đổi|doi)\s+(?:giờ|gio|lịch|lich|ngày|ngay|sang|qua|là|la|thành|thanh|lại|lai)|(?:chuyển|chuyen)\s+(?:sang|qua|thành|thanh)|(?:hủy|huy)\s+(?:lịch|lich|buổi|buoi|cuộc|cuoc|họp|hop|hẹn|hen|kèo|keo)|bỏ\s+lịch|bo\s+lich|hoãn|hoan|(?:không|khong)\s+(?:đi|di|họp|hop|gặp|gap|chạy\s+bộ|chay\s+bo|tập|tap)\b.{0,24}\b(?:nữa|nua)|thôi\s+(?:dời|doi|lùi|lui|đổi|sang|qua|lúc|luc|\d)|thoi\s+(?:doi|lui|sang|qua|luc|\d))(?![\p{L}\d])/iu;
 
 const PAST_ONLY_RE =
   /(?<![\p{L}\d])(?:hôm\s+qua|hom\s+qua|hôm\s+kia|tuần\s+trước|tuan\s+truoc)(?![\p{L}\d])/iu;

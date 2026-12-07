@@ -6,7 +6,7 @@ import type { ExtensionResponse } from "../domain/messages.js";
 import type { ChatMessage, ExtractionSource } from "../domain/schemas.js";
 import { DEFAULT_CONFIDENCE_THRESHOLD, type ExtractionRateLimiter, type LlmExtractor } from "../llm/extractor-port.js";
 import { prepareAutomaticExtraction, prepareContextMenuExtraction, prepareManualExtraction } from "../prefilter/pipeline.js";
-import { consolidateAutomaticDraft, reviseSuggestedRecord } from "./extraction-consolidator.js";
+import { consolidateAutomaticDraft, detectCancelSavedEvent, reviseSuggestedRecord } from "./extraction-consolidator.js";
 import type { ServiceWorkerRuntimeStore } from "./runtime-store.js";
 
 export const SHARED_RATE_LIMIT_MAX_ATTEMPTS = 10;
@@ -163,27 +163,28 @@ export class ExtractionOrchestrationHandler {
         this.logger.record({ correlationId: suggestionId, stage: "extraction", source: input.origin, status: "error", errorCode: result.error.code });
         return { ok: false, error: { code: result.error.code === "RATE_LIMITED" ? "RATE_LIMITED" : "INTERNAL_ERROR", message: result.message, retryable: result.error.retryable } };
       }
-      if (result.status === "not_found" || result.belowThreshold || result.draft === null) {
-        await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: result.confidence }, this.nowMs()), requireChatId);
-        return { ok: true, data: { status: "not_found" } };
-      }
       const focusTexts = redactedMessages.slice(effectiveFocusIdx ?? 0).map((m) => m.text);
-      const decision = input.origin === "automatic" && input.chatId !== null
-        ? consolidateAutomaticDraft({ incomingDraft: result.draft, existingChatRecords: await this.store.listSuggestionsForChat(input.chatId), focusTexts })
-        : ({ action: "create_new", draft: result.draft } as const);
-      if (decision.action === "drop_saved_repeat") {
+      const isNoEvent = result.status === "not_found" || result.belowThreshold || result.draft === null;
+      const existingRecords = input.origin === "automatic" && input.chatId !== null ? await this.store.listSuggestionsForChat(input.chatId, input.tabId) : [];
+      const cancelHit = isNoEvent && input.origin === "automatic" && input.chatId !== null ? detectCancelSavedEvent({ existingChatRecords: existingRecords, focusTexts }) : null;
+      const resolved = isNoEvent
+        ? (cancelHit !== null ? ({ action: "cancel_saved_event", targetEvent: cancelHit.targetEvent, draft: cancelHit.draft } as const) : ({ action: "drop_saved_repeat" } as const))
+        : (input.origin === "automatic" && input.chatId !== null ? consolidateAutomaticDraft({ incomingDraft: result.draft, existingChatRecords: existingRecords, focusTexts }) : ({ action: "create_new", draft: result.draft } as const));
+      const conf = isNoEvent ? 0.95 : result.confidence;
+      if (resolved.action === "drop_saved_repeat") {
         await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: result.confidence }, this.nowMs()), requireChatId);
         return { ok: true, data: { status: "not_found" } };
       }
       let committedRec: SuggestionRecord;
-      if (decision.action === "revise_existing") {
-        committedRec = reviseSuggestedRecord(decision.target, { draft: decision.draft, confidence: result.confidence, fingerprint }, this.nowMs());
+      if (resolved.action === "revise_existing") {
+        committedRec = reviseSuggestedRecord(resolved.target, { draft: resolved.draft, confidence: conf, fingerprint }, this.nowMs());
         await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: result.confidence }, this.nowMs()), requireChatId);
       } else {
-        committedRec = transitionSuggestionRecord(extracting, "Suggested", { draft: decision.draft, confidence: result.confidence }, this.nowMs());
+        const targetEvent = resolved.action === "update_saved_event" || resolved.action === "cancel_saved_event" ? resolved.targetEvent : undefined;
+        committedRec = transitionSuggestionRecord(extracting, "Suggested", { draft: resolved.draft, confidence: conf, ...(targetEvent !== undefined ? { targetEvent } : {}) }, this.nowMs());
       }
       if (!(await this.store.commitSuggestionIfAuthorized(startGeneration, committedRec, requireChatId)).committed) return { ok: true, data: { status: "skipped" } };
-      return { ok: true, data: { status: "suggested", suggestionId: committedRec.suggestionId, draftRevision: committedRec.draftRevision, chatId: committedRec.chatId, origin: committedRec.origin, draft: decision.draft, confidence: result.confidence } };
+      return { ok: true, data: { status: "suggested", suggestionId: committedRec.suggestionId, draftRevision: committedRec.draftRevision, chatId: committedRec.chatId, origin: committedRec.origin, draft: resolved.draft, confidence: conf, ...(committedRec.targetEvent !== undefined ? { targetEvent: committedRec.targetEvent } : {}) } };
     } finally {
       this.activeFlights.delete(flight);
     }

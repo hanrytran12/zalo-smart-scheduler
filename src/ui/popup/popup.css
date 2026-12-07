@@ -2,7 +2,7 @@
 
 body {
   width: 400px;
-  min-height: 520px;
+  min-height: auto;
 }
 
 .zss-popup {
@@ -126,15 +126,6 @@ body {
   border-radius: var(--zss-radius-sm);
   margin-bottom: 10px;
   word-break: break-word;
-}
-
-.zss-review-box {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--zss-border);
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
 }
 
 .zss-disclosure {

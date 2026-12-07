@@ -180,3 +180,15 @@ export const ChatMessageSchema = z
   })
   .strict();
 export type ChatMessage = z.infer<typeof ChatMessageSchema>;
+
+export const SavedEventTargetSchema = z
+  .object({
+    calendarEventId: z.string().regex(/^[a-v0-9]{5,1024}$/),
+    previousTitle: z.string().trim().min(1).max(120),
+    previousStartISO: ValidIsoDateTimeSchema,
+    previousEndISO: ValidIsoDateTimeSchema,
+    previousLocation: z.string().trim().max(120).nullable(),
+    mode: z.enum(["update", "cancel"])
+  })
+  .strict();
+export type SavedEventTarget = z.infer<typeof SavedEventTargetSchema>;

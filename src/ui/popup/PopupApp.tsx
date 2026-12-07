@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { PublicExtensionStatus } from "../../domain/messages.js";
 import { BrandCalendarIcon, ChatRadarIcon, GearIcon, ShieldIcon, TrashIcon } from "../shared/Icons.js";
 import { GEMINI_PRIVACY_DISCLOSURE, TERMS_VERSION, type ExtensionUiBridge } from "../shared/runtime-bridge.js";
-import { ManualInputPanel } from "./ManualInputPanel.js";
 
 export interface PopupAppProps {
   readonly bridge: ExtensionUiBridge;
@@ -15,11 +14,10 @@ function openExtensionOptions(): void {
   }
 }
 
-export function PopupApp({ bridge, fallbackOffset }: PopupAppProps) {
+export function PopupApp({ bridge }: PopupAppProps) {
   const [status, setStatus] = useState<PublicExtensionStatus | null>(null);
   const [activeChat, setActiveChat] = useState<{ readonly chatId: string; readonly label: string } | null>(null);
   const [consentChecked, setConsentChecked] = useState(false);
-  const [clearEpoch, setClearEpoch] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -58,7 +56,6 @@ export function PopupApp({ bridge, fallbackOffset }: PopupAppProps) {
     });
     if (res.ok) {
       setConsentChecked(false);
-      setClearEpoch((n) => n + 1);
       setNotice(
         res.data.externalSideEffectNotice === "local_cancelled_external_requests_may_still_complete"
           ? "Đã thu hồi đồng ý và xóa dữ liệu cục bộ (lưu ý: yêu cầu đã gửi ra Google có thể vẫn hoàn tất)."
@@ -86,7 +83,6 @@ export function PopupApp({ bridge, fallbackOffset }: PopupAppProps) {
 
   const handleClearData = async (scope: "history" | "watched_chats" | "credentials" | "factory_reset"): Promise<void> => {
     const res = await bridge.sendMessage<{ readonly unknownOutcomeWriteIds?: readonly string[] }>({ version: 1, type: "CLEAR_LOCAL_DATA", scope });
-    if (res.ok && scope !== "watched_chats") setClearEpoch((n) => n + 1);
     const unknownCount = res.ok ? (res.data?.unknownOutcomeWriteIds?.length ?? 0) : 0;
     setNotice(
       !res.ok ? res.error.message
@@ -136,8 +132,6 @@ export function PopupApp({ bridge, fallbackOffset }: PopupAppProps) {
           </button>
         </section>
       )}
-
-      <ManualInputPanel key={clearEpoch} bridge={bridge} consentGranted={status?.consentGranted === true} fallbackOffset={fallbackOffset} />
 
       <section className="zss-card" aria-label="Đồng ý xử lý dữ liệu">
         <h2 className="zss-card-title"><ShieldIcon />{GEMINI_PRIVACY_DISCLOSURE.title}</h2>

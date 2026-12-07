@@ -8,6 +8,7 @@ import type { EventWriteEntry } from "../domain/storage-schemas.js";
 import { normalizeToCanonicalUtcInstant } from "../domain/temporal.js";
 import { resolveAccountBinding, type AccountIdentityProbe } from "./account-resolver.js";
 import { insertCalendarEvent, type CalendarInsertOutcome } from "./calendar-http.js";
+import { executeCalendarDelete, executeCalendarUpdate, type CalendarDeleteResult } from "./calendar-mutations.js";
 import { hashNormalizedTitle } from "./event-matcher.js";
 import { CalendarOAuthClient, normalizeCalendarTimeoutMs, type CalendarFetchLike, type ChromeIdentityPort, type RevokeTokenResult } from "./oauth-client.js";
 import {
@@ -17,6 +18,7 @@ import {
 import { buildCalendarTemplateUrl } from "./template-url.js";
 import { CalendarWriteLedger, isSameVerifiedAccountCalendar } from "./write-ledger.js";
 
+export type { CalendarDeleteResult } from "./calendar-mutations.js";
 export type { CalendarWriteResult, ReconciliationSummary } from "./reconciler.js";
 
 export interface CreateCalendarEventInput {
@@ -187,5 +189,11 @@ export class GoogleCalendarClient {
     } catch { return makeWriteFailure("STORAGE_ISOLATION_UNAVAILABLE", true, dispatched ? "unknown_external_outcome" : "not_dispatched", calendarEventId, fallbackTemplateUrl, this.nowMs(), "Storage barrier or ledger operation failed"); }
   }
 
+  updateExistingEvent(input: { readonly suggestionId: string; readonly fingerprint: string; readonly calendarEventId: string; readonly draft: CompleteEventDraft; readonly interactive?: boolean; readonly signal?: AbortSignal }): Promise<CalendarWriteResult> {
+    return executeCalendarUpdate(this.reconcilerDeps(), input);
+  }
+  deleteExistingEvent(input: { readonly calendarEventId: string; readonly interactive?: boolean; readonly signal?: AbortSignal }): Promise<CalendarDeleteResult> {
+    return executeCalendarDelete(this.reconcilerDeps(), input);
+  }
   reconcilePendingWrites(signal?: AbortSignal): Promise<ReconciliationSummary> { return reconcilePendingWritesBatch(this.reconcilerDeps(), signal); }
 }

@@ -61,7 +61,18 @@ export const CreateCalendarEventRequestSchema = z
     suggestionId: z.string().trim().min(1).max(128),
     draftRevision: z.number().int().nonnegative(),
     expectedChatId: z.string().trim().min(1).max(128).nullable(),
+    saveMode: z.enum(["create_new", "update_existing"]).optional(),
     draft: CompleteEventDraftSchema
+  })
+  .strict();
+
+export const DeleteCalendarEventRequestSchema = z
+  .object({
+    version: z.literal(1),
+    type: z.literal("DELETE_CALENDAR_EVENT"),
+    suggestionId: z.string().trim().min(1).max(128),
+    draftRevision: z.number().int().nonnegative(),
+    expectedChatId: z.string().trim().min(1).max(128).nullable()
   })
   .strict();
 
@@ -102,24 +113,18 @@ export const SetConsentRequestSchema = z
   .strict();
 
 export const ClearLocalDataRequestSchema = z
-  .object({
-    version: z.literal(1),
-    type: z.literal("CLEAR_LOCAL_DATA"),
-    scope: z.enum(["history", "watched_chats", "credentials", "factory_reset"])
-  })
+  .object({ version: z.literal(1), type: z.literal("CLEAR_LOCAL_DATA"), scope: z.enum(["history", "watched_chats", "credentials", "factory_reset"]) })
   .strict();
 
 export const SimpleControlRequestSchema = z
-  .object({
-    version: z.literal(1),
-    type: z.enum(["AUTH_CONNECT", "AUTH_DISCONNECT", "TEST_GEMINI_CONNECTION"])
-  })
+  .object({ version: z.literal(1), type: z.enum(["AUTH_CONNECT", "AUTH_DISCONNECT", "TEST_GEMINI_CONNECTION"]) })
   .strict();
 
 export const ExtensionRequestSchema = z.discriminatedUnion("type", [
   ExtractAutomaticRequestSchema,
   ExtractManualRequestSchema,
   CreateCalendarEventRequestSchema,
+  DeleteCalendarEventRequestSchema,
   DismissSuggestionRequestSchema,
   ToggleChatOptInRequestSchema,
   GetExtensionStatusRequestSchema,

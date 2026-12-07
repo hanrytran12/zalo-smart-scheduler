@@ -56,21 +56,17 @@ export class ServiceWorkerRuntimeStore {
   commitSuggestionIfGenerationMatches(expectedGen: number, record: SuggestionRecord): Promise<GenerationGuardedCommitResult> { return this.repo.commitSuggestionIfGenerationMatches(expectedGen, record); }
   recordRateLimitAttempt(maxAttempts: number, windowMs: number): Promise<boolean> { return this.repo.recordRateLimitAttempt(maxAttempts, windowMs); }
   reapStaleExtractingSuggestions(staleAfterMs = DEFAULT_STALE_EXTRACTING_MS): Promise<number> { return reapStaleExtractingInSession(this.session, this.locks, this.nowMs(), staleAfterMs); }
-  async listSuggestionsForChat(chatId: string): Promise<readonly SuggestionRecord[]> {
+  async listSuggestionsForChat(chatId: string, tabId?: number | null): Promise<readonly SuggestionRecord[]> {
     return this.locks.withLock(LOCK_NAMES.L5_SUGGESTIONS, async () => {
       const raw = (await this.session.get(STORAGE_KEYS.SUGGESTIONS))[STORAGE_KEYS.SUGGESTIONS];
-      return raw === undefined ? [] : SuggestionQueueStoreSchema.parse(raw).items.filter((x) => x.chatId === chatId && x.origin === "automatic");
+      return raw === undefined ? [] : SuggestionQueueStoreSchema.parse(raw).items.filter(
+        (x) => (x.chatId === chatId && x.origin === "automatic") || (x.state === "Saved" && x.origin === "context_menu" && tabId != null && x.tabId === tabId)
+      );
     });
   }
 
-  private async readConsentUnlocked(): Promise<ConsentRecord> {
-    const raw = (await this.local.get(STORAGE_KEYS.CONSENT))[STORAGE_KEYS.CONSENT];
-    return raw === undefined ? createDefaultConsent(this.nowMs()) : ConsentRecordSchema.parse(raw);
-  }
-  private async readWatchedChatsUnlocked(): Promise<WatchedChatsStore> {
-    const raw = (await this.local.get(STORAGE_KEYS.WATCHED_CHATS))[STORAGE_KEYS.WATCHED_CHATS];
-    return raw === undefined ? { schemaVersion: "1.0.0", chats: {} } : WatchedChatsStoreSchema.parse(raw);
-  }
+  private async readConsentUnlocked(): Promise<ConsentRecord> { const r = (await this.local.get(STORAGE_KEYS.CONSENT))[STORAGE_KEYS.CONSENT]; return r === undefined ? createDefaultConsent(this.nowMs()) : ConsentRecordSchema.parse(r); }
+  private async readWatchedChatsUnlocked(): Promise<WatchedChatsStore> { const r = (await this.local.get(STORAGE_KEYS.WATCHED_CHATS))[STORAGE_KEYS.WATCHED_CHATS]; return r === undefined ? { schemaVersion: "1.0.0", chats: {} } : WatchedChatsStoreSchema.parse(r); }
 
   async toggleWatchedChatAtomic(chatId: string, label: string, enabled: boolean): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: "CONSENT_REQUIRED" }> {
     await this.barrier.ensureReady("toggle-chat-opt-in");

@@ -1,5 +1,5 @@
 import { isAllowedCalendarLinkUrl } from "../domain/endpoint-allowlist.js";
-import { CompleteEventDraftSchema, type CompleteEventDraft, type EventDraft, type ExtractionSource } from "../domain/schemas.js";
+import { CompleteEventDraftSchema, type CompleteEventDraft, type EventDraft, type ExtractionSource, type SavedEventTarget } from "../domain/schemas.js";
 import { isValidCalendarDate, isValidTime24h } from "../domain/temporal.js";
 
 export const MAX_SUGGESTION_QUEUE = 5;
@@ -16,6 +16,7 @@ export interface QueuedSuggestionItem {
   readonly errorMessage: string | null;
   readonly fallbackTemplateUrl: string | null;
   readonly htmlLink: string | null;
+  readonly targetEvent?: SavedEventTarget | null;
 }
 
 export interface DraftEditValues {
@@ -123,7 +124,7 @@ export class SuggestionQueueStore {
 
   update(
     suggestionId: string,
-    patch: Partial<Pick<QueuedSuggestionItem, "status" | "errorMessage" | "fallbackTemplateUrl" | "htmlLink" | "draft" | "draftRevision">>
+    patch: Partial<Pick<QueuedSuggestionItem, "status" | "errorMessage" | "fallbackTemplateUrl" | "htmlLink" | "draft" | "draftRevision" | "targetEvent">>
   ): boolean {
     const idx = this.items.findIndex((x) => x.suggestionId === suggestionId);
     if (idx < 0) return false;

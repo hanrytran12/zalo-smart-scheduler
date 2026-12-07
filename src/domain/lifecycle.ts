@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isAllowedCalendarLinkUrl } from "./endpoint-allowlist.js";
 import { CALENDAR_EVENT_ID_RE } from "./event-id.js";
-import { EventDraftSchema, ExtractionSourceSchema } from "./schemas.js";
+import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema } from "./schemas.js";
 
 const SafeCalendarLinkSchema = z
   .string()
@@ -71,6 +71,7 @@ export const SuggestionRecordSchema = z
     failure: SuggestionFailureMetaSchema.nullable(),
     calendarEventId: ValidCalendarEventIdSchema.nullable(),
     htmlLink: SafeCalendarLinkSchema.nullable(),
+    targetEvent: SavedEventTargetSchema.optional(),
     createdAt: z.number().int().nonnegative(),
     updatedAt: z.number().int().nonnegative()
   })
@@ -103,14 +104,12 @@ export interface SuggestionTransitionPatch {
   readonly failure?: SuggestionFailureMeta | null;
   readonly calendarEventId?: string | null;
   readonly htmlLink?: string | null;
+  readonly targetEvent?: SuggestionRecord["targetEvent"];
   readonly incrementRevision?: boolean;
 }
 
 export function transitionSuggestionRecord(
-  record: SuggestionRecord,
-  nextState: SuggestionState,
-  patch: SuggestionTransitionPatch,
-  nowMs: number
+  record: SuggestionRecord, nextState: SuggestionState, patch: SuggestionTransitionPatch, nowMs: number
 ): SuggestionRecord {
   if (isTerminalSuggestionState(record.state)) {
     throw new Error(`ERR_TERMINAL_STATE_REPLAY: Cannot transition from terminal state ${record.state}`);
@@ -144,6 +143,7 @@ export function transitionSuggestionRecord(
   if (nextState === "Suggested" && nextDraft === null) {
     throw new Error("ERR_MISSING_DRAFT: Transition to Suggested requires a non-null EventDraft");
   }
+  const nextTarget = patch.targetEvent !== undefined ? patch.targetEvent : record.targetEvent;
   return SuggestionRecordSchema.parse({
     ...record,
     state: nextState,
@@ -153,6 +153,7 @@ export function transitionSuggestionRecord(
     failure: nextState === "Failed" ? patch.failure : null,
     calendarEventId: patch.calendarEventId !== undefined ? patch.calendarEventId : record.calendarEventId,
     htmlLink: patch.htmlLink !== undefined ? patch.htmlLink : record.htmlLink,
+    ...(nextTarget !== undefined ? { targetEvent: nextTarget } : {}),
     updatedAt: nowMs
   });
 }

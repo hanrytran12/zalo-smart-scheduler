@@ -1,4 +1,5 @@
 import { isAllowedCalendarLinkUrl } from "../domain/endpoint-allowlist.js";
+import type { SavedEventTarget } from "../domain/schemas.js";
 import type { DraftEditValues, QueuedSuggestionItem } from "./suggestion-queue.js";
 
 export const CARD_HOST_ID = "zss-floating-host";
@@ -16,6 +17,7 @@ export const CARD_STYLES = [
   ".warn button{align-self:flex-start;border:1px solid #f59e0b;background:#fff;color:#92400e;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer}",
   ".upd{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:8px 10px;border-radius:8px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}",
   ".upd button{flex-shrink:0;border:1px solid #60a5fa;background:#fff;color:#1d4ed8;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer}",
+  ".diff{background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;padding:7px 9px;border-radius:8px;font-size:11.5px;line-height:1.4}",
   ".fld{display:flex;flex-direction:column;gap:4px}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}",
   "label{font-size:11.5px;font-weight:600;color:#475569}",
   "input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:7px 9px;font-size:12.5px;font-family:inherit;transition:border-color 140ms,box-shadow 140ms,background-color 140ms}",
@@ -28,8 +30,8 @@ export const CARD_STYLES = [
   ".acts{display:flex;justify-content:flex-end;gap:8px;padding-top:9px;margin-top:2px;border-top:1px solid #e2e8f0}",
   ".acts button{border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:8px;padding:7px 13px;cursor:pointer;font-size:12.5px;font-weight:600;font-family:inherit}",
   ".acts button:hover:not(:disabled){background:#f8fafc;border-color:#94a3b8}",
-  ".acts button.primary{background:#0068ff;color:#fff;border-color:#0068ff;box-shadow:0 2px 6px rgba(0,104,255,.22)}",
-  ".acts button.primary:hover:not(:disabled){background:#0054d1}",
+  ".acts button.primary{background:#0068ff;color:#fff;border-color:#0068ff;box-shadow:0 2px 6px rgba(0,104,255,.22)}.acts button.primary:hover:not(:disabled){background:#0054d1}",
+  ".acts button.danger{background:#dc2626;color:#fff;border-color:#dc2626}.acts button.danger:hover:not(:disabled){background:#b91c1c}",
   "button:disabled{opacity:.48;cursor:not-allowed}"
 ].join("");
 
@@ -70,12 +72,13 @@ export function createLabeledInput(
 }
 
 export function createActionButton(
-  doc: Document, action: string, text: string, onClick: (event: MouseEvent) => void, opts?: { readonly primary?: boolean; readonly disabled?: boolean }
+  doc: Document, action: string, text: string, onClick: (event: MouseEvent) => void, opts?: { readonly primary?: boolean; readonly danger?: boolean; readonly disabled?: boolean }
 ): HTMLButtonElement {
   const btn = doc.createElement("button");
   btn.type = "button";
   btn.setAttribute("data-action", action);
   if (opts?.primary) btn.className = "primary";
+  else if (opts?.danger) btn.className = "danger";
   if (opts?.disabled) btn.disabled = true;
   btn.textContent = text;
   btn.addEventListener("click", onClick);
@@ -135,8 +138,22 @@ export function appendPendingUpdateBanner(
   card.appendChild(upd);
 }
 
+export function appendSavedEventDiffBanner(doc: Document, card: HTMLDivElement, targetEvent: SavedEventTarget | null | undefined): void {
+  if (targetEvent === undefined || targetEvent === null) return;
+  const diff = doc.createElement("div");
+  diff.className = "diff";
+  diff.setAttribute("data-role", "saved-diff-banner");
+  const startHm = targetEvent.previousStartISO.slice(11, 16);
+  const endHm = targetEvent.previousEndISO.slice(11, 16);
+  const dm = `${targetEvent.previousStartISO.slice(8, 10)}/${targetEvent.previousStartISO.slice(5, 7)}`;
+  const loc = targetEvent.previousLocation ? ` • ${targetEvent.previousLocation}` : "";
+  diff.textContent = `Lịch đã lưu trước đó: ${targetEvent.previousTitle} (${startHm}–${endHm}, ${dm}${loc})`;
+  card.appendChild(diff);
+}
+
 export function appendStatusAndSafeLink(doc: Document, card: HTMLDivElement, item: QueuedSuggestionItem): void {
-  const statusText = item.status === "saved" ? "Đã lưu vào Google Calendar." : item.status === "saving" ? "Đang lưu..." : item.errorMessage;
+  const savedLabel = item.targetEvent?.mode === "cancel" ? "Đã xóa sự kiện khỏi Google Calendar." : item.targetEvent?.mode === "update" ? "Đã cập nhật sự kiện trên Google Calendar." : "Đã lưu vào Google Calendar.";
+  const statusText = item.status === "saved" ? savedLabel : item.status === "saving" ? "Đang lưu..." : item.errorMessage;
   if (statusText) {
     const st = doc.createElement("div");
     st.className = item.status === "saved" ? "status status-ok" : item.status === "failed" ? "status status-err" : "status";

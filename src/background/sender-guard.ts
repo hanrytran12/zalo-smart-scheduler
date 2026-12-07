@@ -96,6 +96,7 @@ export function classifyExtensionSender(
 const CONTENT_ALLOWED_TYPES = new Set<ExtensionRequest["type"]>([
   "EXTRACT_AUTOMATIC",
   "CREATE_CALENDAR_EVENT",
+  "DELETE_CALENDAR_EVENT",
   "DISMISS_SUGGESTION"
 ]);
 
@@ -103,6 +104,7 @@ const OPTIONS_FORBIDDEN_TYPES = new Set<ExtensionRequest["type"]>([
   "EXTRACT_AUTOMATIC",
   "EXTRACT_MANUAL",
   "CREATE_CALENDAR_EVENT",
+  "DELETE_CALENDAR_EVENT",
   "DISMISS_SUGGESTION"
 ]);
 

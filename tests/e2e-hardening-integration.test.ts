@@ -158,7 +158,7 @@ describe("e2e-hardening: Full Cross-Module Zalo Web Fixture Integration Tests", 
     env.controller.stop();
   });
 
-  it("supports Popup Manual Input ambiguous draft recovery and UTC Calendar Template URL fallback when OAuth fails", async () => {
+  it("renders Popup without Manual Input and supports ambiguous card resolution + UTC Template URL fallback when OAuth fails", async () => {
     const env = setupE2eEnv({ profileId: null, oauthToken: null });
     await env.uiBridge.updateSettings({ geminiApiKey: "AIzaManKey12345678", model: "gemini-2.5-flash", defaultDurationMinutes: 60 });
     await env.orchestrator.handleMessage({ version: 1, type: "SET_CONSENT", granted: true, acknowledgedTermsVersion: "rev3" }, POPUP);
@@ -167,17 +167,25 @@ describe("e2e-hardening: Full Cross-Module Zalo Web Fixture Integration Tests", 
     activeRoot = createRoot(uiContainer);
     await act(async () => { activeRoot!.render(createElement(StrictMode, null, createElement(PopupApp, { bridge: env.uiBridge, fallbackOffset: "+07:00" }))); });
     await waitUntil(() => uiContainer!.textContent?.includes("Gemini API Key: Đã cấu hình") === true, true);
-    await act(async () => { setVal(uiContainer!.querySelector<HTMLTextAreaElement>("#zss-manual-text")!, "Chiều thứ 5 họp"); });
-    await act(async () => { Array.from(uiContainer!.querySelectorAll("button")).find((b) => b.textContent?.includes("Trích xuất"))!.click(); });
-    await waitUntil(() => Array.from(uiContainer!.querySelectorAll("button")).some((b) => b.textContent === "Lưu Calendar"), true);
-    const saveBtn = Array.from(uiContainer.querySelectorAll("button")).find((b) => b.textContent === "Lưu Calendar")!;
-    expect(saveBtn.disabled).toBe(true);
-    await act(async () => { setVal(uiContainer!.querySelector<HTMLInputElement>("input[name='startTime']")!, "14:00"); setVal(uiContainer!.querySelector<HTMLInputElement>("input[name='endTime']")!, "15:00"); });
-    expect(saveBtn.disabled).toBe(false);
-    await act(async () => { saveBtn.click(); });
-    await waitUntil(() => uiContainer!.querySelector("a[href*='calendar.google.com/calendar/render']") !== null, true);
-    const tplLink = uiContainer.querySelector<HTMLAnchorElement>("a[href*='calendar.google.com/calendar/render']");
+    expect(uiContainer.querySelector("#zss-manual-text")).toBeNull();
+    await unmountUi();
+
+    buildZaloDomFixture("chat-A", "Nhóm Sprint", [{ id: "m-0", text: "Hi" }]);
+    env.controller.start();
+    await env.orchestrator.handleContextMenuSelection("Chiều thứ 5 họp", 1, "2026-12-07T09:00:00+07:00", "Asia/Ho_Chi_Minh");
+    await waitUntil(() => env.controller.getCard().getShadowRoot()?.querySelector<HTMLButtonElement>("button[data-action='save']") !== null);
+
+    const shadow = env.controller.getCard().getShadowRoot()!;
+    expect(shadow.querySelector<HTMLButtonElement>("button[data-action='save']")?.disabled).toBe(true);
+    setVal(shadow.querySelector<HTMLInputElement>("input[name='startTime']")!, "14:00");
+    setVal(shadow.querySelector<HTMLInputElement>("input[name='endTime']")!, "15:00");
+    expect(shadow.querySelector<HTMLButtonElement>("button[data-action='save']")?.disabled).toBe(false);
+    expect(env.controller.getCard().handleUserAction("save", { isTrusted: true })).toBe(true);
+
+    await waitUntil(() => shadow.querySelector<HTMLAnchorElement>("[data-role='calendar-link']") !== null);
+    const tplLink = shadow.querySelector<HTMLAnchorElement>("[data-role='calendar-link']");
     expect(tplLink?.href).toContain("action=TEMPLATE");
     expect(tplLink?.href).toContain("20261210T070000Z%2F20261210T080000Z");
+    env.controller.stop();
   });
 });

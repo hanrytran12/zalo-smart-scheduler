@@ -1,5 +1,4 @@
-import type { ExtensionResponse } from "../domain/messages.js";
-import type { CompleteEventDraft } from "../domain/schemas.js";
+import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
 import { prepareAutomaticExtraction } from "../prefilter/pipeline.js";
 import {
   AutoTriggerTracker, buildSaveResultPatch, filterRemainingFocusMessages, formatReferenceTimeIso,
@@ -40,7 +39,11 @@ export class ContentRuntimeController {
     this.debounceMs = typeof rawDebounce === "number" && Number.isFinite(rawDebounce) && rawDebounce > 0 ? Math.floor(rawDebounce) : 0;
     this.card = new SuggestionCardController({
       doc: options.doc, queue: this.queue, fallbackOffset: this.fallbackOffset,
-      callbacks: { onSave: (p) => { void this.handleSave(p); }, onDismiss: (p) => { void this.handleDismiss(p); } }
+      callbacks: {
+        onSave: (p) => { void this.runCalendarMutation(p.suggestionId, { version: 1, type: "CREATE_CALENDAR_EVENT", suggestionId: p.suggestionId, draftRevision: p.draftRevision, expectedChatId: p.expectedChatId, ...(p.saveMode !== undefined ? { saveMode: p.saveMode } : {}), draft: p.draft }); },
+        onDelete: (p) => { void this.runCalendarMutation(p.suggestionId, { version: 1, type: "DELETE_CALENDAR_EVENT", ...p }); },
+        onDismiss: (p) => { void this.handleDismiss(p); }
+      }
     });
     this.adapter = new ZaloDomAdapter({
       root: options.doc, selectors: options.selectors, nowMs: this.nowMs, scrollSuppressMs: options.scrollSuppressMs,
@@ -100,12 +103,8 @@ export class ContentRuntimeController {
       if (!this.running || this.lifecycleEpoch !== capturedLifecycle || burst === null) return;
       const msgs = this.adapter.getWindowMessages(burst.chatId);
       const activeMsgs = msgs.length > 0 ? msgs : burst.messages;
-      const firstFocus = burst.focusMessages?.[0];
-      const nextIdx = firstFocus !== undefined ? findFocusStartIndex(activeMsgs, firstFocus) : burst.focusFromIndex;
-      void this.handleNewMessageWindow({
-        ...burst, messages: activeMsgs, latestMessage: activeMsgs[activeMsgs.length - 1] ?? burst.latestMessage,
-        ...(nextIdx !== undefined ? { focusFromIndex: nextIdx } : {})
-      });
+      const nextIdx = burst.focusMessages?.[0] !== undefined ? findFocusStartIndex(activeMsgs, burst.focusMessages[0]) : burst.focusFromIndex;
+      void this.handleNewMessageWindow({ ...burst, messages: activeMsgs, latestMessage: activeMsgs[activeMsgs.length - 1] ?? burst.latestMessage, ...(nextIdx !== undefined ? { focusFromIndex: nextIdx } : {}) });
     }, this.debounceMs);
   }
 
@@ -166,25 +165,26 @@ export class ContentRuntimeController {
     }
     this.queue.enqueue({
       suggestionId: parsed.suggestionId, draftRevision: parsed.draftRevision, chatId: evt.chatId, origin: parsed.origin,
-      draft: parsed.draft, confidence: parsed.confidence, status: "suggested", errorMessage: null, fallbackTemplateUrl: null, htmlLink: null
+      draft: parsed.draft, confidence: parsed.confidence, status: "suggested", errorMessage: null, fallbackTemplateUrl: null, htmlLink: null,
+      ...(parsed.targetEvent !== undefined ? { targetEvent: parsed.targetEvent } : {})
     });
     this.card.render();
   }
 
-  private async handleSave(payload: { readonly suggestionId: string; readonly draftRevision: number; readonly expectedChatId: string | null; readonly draft: CompleteEventDraft }): Promise<void> {
+  private async runCalendarMutation(suggestionId: string, req: ExtensionRequest): Promise<void> {
     if (!this.running) return;
     const capturedLifecycle = this.lifecycleEpoch;
-    this.autoTriggers.markProtected(payload.suggestionId);
-    if (this.queue.update(payload.suggestionId, { status: "saving", errorMessage: null })) this.card.render();
+    this.autoTriggers.markProtected(suggestionId);
+    if (this.queue.update(suggestionId, { status: "saving", errorMessage: null })) this.card.render();
     try {
-      const res = await this.messenger.sendMessage<ContentCalendarSaveReply>({ version: 1, type: "CREATE_CALENDAR_EVENT", suggestionId: payload.suggestionId, draftRevision: payload.draftRevision, expectedChatId: payload.expectedChatId, draft: payload.draft });
+      const res = await this.messenger.sendMessage<ContentCalendarSaveReply>(req);
       if (!this.running || this.lifecycleEpoch !== capturedLifecycle) return;
       const result = buildSaveResultPatch(res);
-      if (!result.savedOk) this.autoTriggers.unmarkProtected(payload.suggestionId);
-      if (this.queue.update(payload.suggestionId, result.patch)) this.card.render();
+      if (!result.savedOk) this.autoTriggers.unmarkProtected(suggestionId);
+      if (this.queue.update(suggestionId, result.patch)) this.card.render();
     } catch {
-      this.autoTriggers.unmarkProtected(payload.suggestionId);
-      if (this.running && this.lifecycleEpoch === capturedLifecycle && this.queue.update(payload.suggestionId, { status: "failed", errorMessage: "Không thể kết nối Service Worker", fallbackTemplateUrl: null })) this.card.render();
+      this.autoTriggers.unmarkProtected(suggestionId);
+      if (this.running && this.lifecycleEpoch === capturedLifecycle && this.queue.update(suggestionId, { status: "failed", errorMessage: "Không thể kết nối Service Worker", fallbackTemplateUrl: null })) this.card.render();
     }
   }
 

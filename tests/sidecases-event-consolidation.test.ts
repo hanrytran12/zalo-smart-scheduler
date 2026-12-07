@@ -142,6 +142,8 @@ describe("Side Case Branch 3.2 & 3.3: Single-Event Consolidation & Saved Repeat 
     if (rResched.ok && rResched.data.status === "suggested") {
       expect(rResched.data.suggestionId).not.toBe(sugId);
       expect(rResched.data.draft?.ambiguityNote).toContain(RESCHEDULE_AFTER_SAVED_NOTE);
+      expect(rResched.data.targetEvent?.calendarEventId).toBe("a001abcde12345");
+      expect(rResched.data.targetEvent?.mode).toBe("update");
     }
     expect((await store.listSuggestionsForChat("chat-1")).find((x) => x.suggestionId === sugId)?.state).toBe("Saved");
   });
