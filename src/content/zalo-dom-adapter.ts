@@ -7,8 +7,8 @@ import {
 } from "./dom-message-tracker.js";
 import {
   CHAT_IDENTITY_OBSERVED_ATTRIBUTES, collectPrependedNodes, DEFAULT_ZALO_SELECTORS, extractActiveChatDescriptor,
-  extractMessageFromElement, findMessageElements, findMessageListElement, isDescendantOfAny, isNearListBottom,
-  type ActiveChatDescriptor, type ZaloDomSelectors
+  extractMessageFromElement, findMessageElements, findMessageListElement, findScrollContainerElement, isDescendantOfAny,
+  isNearListBottom, type ActiveChatDescriptor, type ZaloDomSelectors
 } from "./dom-selectors.js";
 
 export type { ChatSwitchEvent, MessagesRemovedEvent, NewMessageWindowEvent, ZaloDomAdapterOptions } from "./dom-message-tracker.js";
@@ -32,6 +32,7 @@ export class ZaloDomAdapter {
   private readonly extractFn: ExtractDomMessageFn;
   private observer: MutationObserver | null = null;
   private observedListEl: Element | null = null;
+  private observedScrollEl: Element | null = null;
   private activeChat: ActiveChatDescriptor | null = null;
   private chatSwitchEpoch = 0;
   private seenMessageIds = new Set<string>();
@@ -55,10 +56,10 @@ export class ZaloDomAdapter {
     this.onChatChanged = options.onChatChanged;
     this.extractFn = (el, chatId, nowMs) => extractMessageFromElement(el, chatId, nowMs, this.selectors);
     this.boundScrollHandler = () => {
-      if (this.observedListEl === null) return;
-      if (this.observedListEl.scrollTop < this.lastScrollTop) this.lastScrollUpAtMs = this.nowMs();
-      this.lastScrollTop = this.observedListEl.scrollTop;
-      this.wasNearBottom = isNearListBottom(this.observedListEl, BOTTOM_PROXIMITY_PX);
+      if (this.observedScrollEl === null) return;
+      if (this.observedScrollEl.scrollTop < this.lastScrollTop) this.lastScrollUpAtMs = this.nowMs();
+      this.lastScrollTop = this.observedScrollEl.scrollTop;
+      this.wasNearBottom = isNearListBottom(this.observedScrollEl, BOTTOM_PROXIMITY_PX);
     };
   }
   start(): void {
@@ -69,7 +70,7 @@ export class ZaloDomAdapter {
     this.observer = new MutationObs((mutations) => this.handleMutations(mutations));
     this.observer.observe(this.root.nodeType === 9 ? (this.root as Document).body ?? this.root : this.root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: [...CHAT_IDENTITY_OBSERVED_ATTRIBUTES] });
   }
-  stop(): void { this.observer?.disconnect(); this.observer = null; this.observedListEl?.removeEventListener("scroll", this.boundScrollHandler); this.observedListEl = null; }
+  stop(): void { this.observer?.disconnect(); this.observer = null; this.observedScrollEl?.removeEventListener("scroll", this.boundScrollHandler); this.observedScrollEl = null; this.observedListEl = null; }
   getActiveChatId(): string | null { return this.activeChat?.identityStatus === "verified" ? this.activeChat.chatId : null; }
   getActiveChatLabel(): string | null { return this.activeChat?.label ?? null; }
   getActiveChatIdentityStatus(): ConversationIdentityStatus | null { return this.activeChat?.identityStatus ?? null; }
@@ -78,15 +79,18 @@ export class ZaloDomAdapter {
   getWindowMessages(chatId: string): readonly ChatMessage[] { return this.windowBuffer.getWindow(chatId).messages; }
   isAdapterHealthy(): boolean { return this.activeChat?.identityStatus === "verified" && findMessageListElement(this.root, this.selectors) !== null; }
   private attachScrollListener(listEl: Element | null): boolean {
-    if (listEl === this.observedListEl) return false;
-    this.observedListEl?.removeEventListener("scroll", this.boundScrollHandler);
+    const nextScrollEl = listEl !== null ? findScrollContainerElement(listEl) : null;
+    if (listEl === this.observedListEl && nextScrollEl === this.observedScrollEl) return false;
+    const listChanged = listEl !== this.observedListEl;
+    this.observedScrollEl?.removeEventListener("scroll", this.boundScrollHandler);
     this.observedListEl = listEl;
-    if (listEl !== null) {
-      this.lastScrollTop = listEl.scrollTop;
-      this.wasNearBottom = isNearListBottom(listEl, BOTTOM_PROXIMITY_PX);
-      listEl.addEventListener("scroll", this.boundScrollHandler, { passive: true });
+    this.observedScrollEl = nextScrollEl;
+    if (nextScrollEl !== null) {
+      this.lastScrollTop = nextScrollEl.scrollTop;
+      this.wasNearBottom = isNearListBottom(nextScrollEl, BOTTOM_PROXIMITY_PX);
+      nextScrollEl.addEventListener("scroll", this.boundScrollHandler, { passive: true });
     }
-    return true;
+    return listChanged;
   }
   private resetAndSeed(elements: readonly Element[], chatId: string | null): void {
     this.tracker.reset(elements, chatId ?? "", this.nowMs(), this.extractFn);
@@ -127,28 +131,24 @@ export class ZaloDomAdapter {
     if (hasExplicitTs) this.latestExplicitTsMs = Math.max(this.latestExplicitTsMs ?? -1, msg.timestampMs);
     this.windowBuffer.push(msg);
   }
-
   private isHistoricalInsertion(el: Element, listEl: Element, hasExplicitTs: boolean, tsMs: number): boolean {
     if (this.lastKnownBottomEl !== null && this.lastKnownBottomEl.isConnected && (el.compareDocumentPosition(this.lastKnownBottomEl) & DOCUMENT_POSITION_FOLLOWING) !== 0) return true;
     if (hasExplicitTs && this.latestExplicitTsMs !== null && tsMs < this.latestExplicitTsMs) return true;
     if (hasExplicitTs && this.latestExplicitTsMs === null && tsMs < this.baselineSeededAtMs - HISTORICAL_TS_SKEW_MS) return true;
     if (this.nowMs() - this.lastScrollUpAtMs <= this.scrollSuppressMs) return true;
-    const adjustedScrollable = Math.max(0, listEl.scrollHeight - listEl.clientHeight - ((el as HTMLElement).offsetHeight || 0));
-    return !this.wasNearBottom && adjustedScrollable > BOTTOM_PROXIMITY_PX && listEl.scrollTop < adjustedScrollable - BOTTOM_PROXIMITY_PX;
+    const scrollEl = this.observedScrollEl ?? listEl;
+    const adjustedScrollable = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight - ((el as HTMLElement).offsetHeight || 0));
+    return !this.wasNearBottom && adjustedScrollable > BOTTOM_PROXIMITY_PX && scrollEl.scrollTop < adjustedScrollable - BOTTOM_PROXIMITY_PX;
   }
-
   private applyRemovals(removed: readonly ChatMessage[], allElements: readonly Element[], chatId: string): void {
-    const messageIds = new Set<string>();
-    const normalizedTexts: string[] = [];
+    const messageIds = new Set<string>(), normalizedTexts: string[] = [];
     for (const msg of removed) {
-      if (msg.sourceMessageId !== undefined) { this.seenMessageIds.delete(msg.sourceMessageId); messageIds.add(msg.sourceMessageId); }
-      else normalizedTexts.push(msg.text);
+      if (msg.sourceMessageId !== undefined) { this.seenMessageIds.delete(msg.sourceMessageId); messageIds.add(msg.sourceMessageId); } else normalizedTexts.push(msg.text);
     }
     this.windowBuffer.removeMessages(chatId, { messageIds, normalizedTexts });
     this.lastKnownBottomEl = [...allElements].reverse().find((el) => this.tracker.getTrackedEntry(el) !== undefined) ?? null;
     this.onMessagesRemoved?.({ chatId, chatSwitchEpoch: this.chatSwitchEpoch, removedMessages: removed });
   }
-
   private collectFocusMessages(diff: TrackerSyncResult, prepended: Set<Node>, listEl: Element): ChatMessage[] {
     const focus: ChatMessage[] = [];
     for (const item of diff.added) {

@@ -31,7 +31,7 @@ export const DEFAULT_ZALO_SELECTORS: ZaloDomSelectors = {
     "[data-testid='conversation-item'][aria-selected='true']", "[data-testid='conversation-item'].selected",
     ".conv-item.selected", "[role='listitem'][aria-selected='true']", "[role='option'][aria-selected='true']"
   ],
-  conversationItemTitleSelectors: ["[data-testid='conv-title']", ".conv-item-title", ".conv-title", ".truncate"],
+  conversationItemTitleSelectors: ["[data-testid='conv-title']", ".conv-item-title", ".conv-title", ".conv-item-title__name", ".truncate"],
   messageListSelectors: ["[data-testid='message-list']", "#messageViewScroll", ".message-view__scroll"],
   messageItemSelectors: ["[data-component='message-content-view']", "[data-msg-id]", "[data-message-id]", "[data-id]", ".msg-item", ".chat-message"],
   messageTextSelectors: ["[data-component='message-text-content']", "[data-testid='message-text']", ".message-text", ".text"],
@@ -174,6 +174,18 @@ export function collectPrependedNodes(
 export function isNearListBottom(listEl: Element, proximityPx = 80): boolean {
   const scrollable = listEl.scrollHeight - listEl.clientHeight;
   return scrollable <= proximityPx || listEl.scrollTop >= scrollable - proximityPx;
+}
+
+function hasOverflowScrollCss(el: Element): boolean {
+  if (/(?:^|;)\s*overflow(?:-[xy])?\s*:\s*(?:auto|scroll)\b/i.test(el.getAttribute("style") ?? "")) return true;
+  const ov = el.ownerDocument?.defaultView?.getComputedStyle?.(el)?.overflowY;
+  return ov === "auto" || ov === "scroll";
+}
+
+export function findScrollContainerElement(listEl: Element): Element {
+  const candidates: Element[] = [listEl];
+  for (let d = 0, cur = listEl.parentElement; d < 3 && cur !== null && cur.tagName !== "BODY" && cur.tagName !== "HTML"; d += 1, cur = cur.parentElement) candidates.push(cur);
+  return candidates.find(hasOverflowScrollCss) ?? candidates.find((el) => el.scrollHeight > el.clientHeight) ?? listEl;
 }
 
 export function isRecalledMessageElement(el: Element): boolean {

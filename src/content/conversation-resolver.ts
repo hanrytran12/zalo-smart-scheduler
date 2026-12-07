@@ -20,7 +20,7 @@ export type ActiveChatDescriptor =
 
 export const CHAT_IDENTITY_OBSERVED_ATTRIBUTES = [
   "data-chat-id", "data-conversation-id", "data-thread-id", "data-peer-id",
-  "data-group-id", "data-conv-id", "data-id", "aria-selected", "class"
+  "data-group-id", "data-conv-id", "data-id", "data-ava-uid", "aria-selected", "class"
 ] as const;
 
 const DEFAULT_HEADER_SELECTORS = ["[data-testid='chat-header']", "#header", ".chat-header"];
@@ -29,8 +29,10 @@ const DEFAULT_ACTIVE_ITEM_SELECTORS = [
   "[data-testid='conversation-item'][aria-selected='true']", "[data-testid='conversation-item'].selected",
   ".conv-item.selected", "[role='listitem'][aria-selected='true']", "[role='option'][aria-selected='true']"
 ];
-const DEFAULT_ITEM_TITLE_SELECTORS = ["[data-testid='conv-title']", ".conv-item-title", ".conv-title", ".truncate"];
+const DEFAULT_ITEM_TITLE_SELECTORS = ["[data-testid='conv-title']", ".conv-item-title", ".conv-title", ".conv-item-title__name", ".truncate"];
 const SIDEBAR_ITEM_SELECTOR = "[data-testid='conversation-item'], .conv-item, [role='listitem'], [role='option']";
+const ZALO_STATIC_UI_DATA_ID_RE = /^(?:div|btn|txt|ico|tab|lbl)_[A-Za-z0-9_]+$/;
+const AVATAR_UID_RE = /^[A-Za-z0-9_-]{6,64}$/;
 const URL_CONV_ID_RE = /^[A-Za-z0-9_-]{3,120}$/;
 const URL_HASH_CONV_RE = /^#\/(?:chat|conversation|c)\/([A-Za-z0-9_-]{3,120})(?:[/?#]|$)/;
 
@@ -56,11 +58,20 @@ function extractAttrIdentity(el: Element | null, attrs: readonly string[]): { re
   let sawLegacy = false;
   for (const attr of attrs) {
     const raw = el.getAttribute(attr)?.trim() ?? "";
-    if (raw.length === 0) continue;
+    if (raw.length === 0 || ZALO_STATIC_UI_DATA_ID_RE.test(raw)) continue;
     if (isLegacyUnreliableChatId(raw)) { sawLegacy = true; continue; }
     if (isTrustworthyConversationId(raw)) return { id: raw, sawLegacy };
   }
   return { id: null, sawLegacy };
+}
+
+function extractSingleAvatarUid(item: Element): string | null {
+  if (item.querySelector(".zavatar-multi") !== null) return null;
+  const avaEls = Array.from(item.querySelectorAll("[data-ava-uid]"));
+  if (avaEls.length !== 1) return null;
+  const raw = avaEls[0]!.getAttribute("data-ava-uid")?.trim() ?? "";
+  if (!AVATAR_UID_RE.test(raw) || isLegacyUnreliableChatId(raw) || ZALO_STATIC_UI_DATA_ID_RE.test(raw)) return null;
+  return `zalo_ava_${raw}`;
 }
 
 function resolveSidebarIdentity(
@@ -84,7 +95,8 @@ function resolveSidebarIdentity(
   for (const item of uniqueItems) {
     const hit = extractAttrIdentity(item, sidebarAttrs);
     if (hit.sawLegacy) sawLegacy = true;
-    if (hit.id !== null) { foundIds.add(hit.id); itemsWithId += 1; matchedItem = item; }
+    const resolvedId = hit.id ?? extractSingleAvatarUid(item);
+    if (resolvedId !== null) { foundIds.add(resolvedId); itemsWithId += 1; matchedItem = item; }
   }
   if (uniqueItems.size > 1 && (foundIds.size !== 1 || itemsWithId !== uniqueItems.size)) return { status: "ambiguous" };
   if (foundIds.size !== 1 || matchedItem === null) return uniqueItems.size > 1 ? { status: "ambiguous" } : { status: "none", sawLegacy };
