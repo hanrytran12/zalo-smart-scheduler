@@ -1,4 +1,5 @@
 import { AuthSessionRecordSchema } from "../domain/account-binding.js";
+import { isTrustworthyConversationId, sanitizeWatchedChatsMap } from "../domain/conversation-identity.js";
 import { transitionSuggestionRecord } from "../domain/lifecycle.js";
 import { pruneEventWriteEntries } from "../domain/retention.js";
 import type { KeyValueStorageArea } from "../domain/storage-adapter.js";
@@ -6,7 +7,8 @@ import { LOCK_NAMES, type OrderedLockCoordinator } from "../domain/storage-locks
 import type { DomainStorageRepository } from "../domain/storage-repo.js";
 import {
   ConsentRecordSchema, createDefaultConsent, createDefaultSettings, EventWriteStoreSchema,
-  SettingsRecordSchema, STORAGE_KEYS, SuggestionQueueStoreSchema, type EventWriteEntry
+  SettingsRecordSchema, STORAGE_KEYS, SuggestionQueueStoreSchema, WatchedChatsStoreSchema,
+  type EventWriteEntry, type WatchedChatsStore
 } from "../domain/storage-schemas.js";
 
 export type ClearDataScope = "history" | "watched_chats" | "credentials" | "factory_reset";
@@ -15,6 +17,42 @@ export const DEFAULT_STALE_EXTRACTING_MS = 30_000;
 export interface ScopedWipeResult {
   readonly newWipeGeneration: number;
   readonly unknownOutcomeWriteIds: readonly string[];
+}
+
+export async function invalidateLegacyWatchedChatsInStorage(deps: {
+  readonly local: KeyValueStorageArea;
+  readonly session: KeyValueStorageArea;
+  readonly locks: OrderedLockCoordinator;
+}): Promise<readonly string[]> {
+  return deps.locks.withLocks([LOCK_NAMES.L2_SETTINGS_CONSENT, LOCK_NAMES.L5_SUGGESTIONS], async () => {
+    let invalidated: readonly string[] = [];
+    const rawWatched = (await deps.local.get(STORAGE_KEYS.WATCHED_CHATS))[STORAGE_KEYS.WATCHED_CHATS];
+    if (rawWatched !== undefined) {
+      const store = WatchedChatsStoreSchema.parse(rawWatched);
+      const { cleaned, invalidatedChatIds } = sanitizeWatchedChatsMap(store.chats);
+      invalidated = invalidatedChatIds;
+      let needsWrite = invalidatedChatIds.length > 0;
+      const verifiedChats: WatchedChatsStore["chats"] = {};
+      for (const [id, entry] of Object.entries(cleaned)) {
+        if (entry.identityStatus !== "verified") needsWrite = true;
+        verifiedChats[id] = { ...entry, identityStatus: "verified" };
+      }
+      if (needsWrite) {
+        await deps.local.set({ [STORAGE_KEYS.WATCHED_CHATS]: WatchedChatsStoreSchema.parse({ schemaVersion: "1.0.0", chats: verifiedChats }) });
+      }
+    }
+    const rawSug = (await deps.session.get(STORAGE_KEYS.SUGGESTIONS))[STORAGE_KEYS.SUGGESTIONS];
+    if (rawSug !== undefined) {
+      const queue = SuggestionQueueStoreSchema.parse(rawSug);
+      const kept = queue.items.filter(
+        (item) => item.origin !== "automatic" || item.state === "Saved" || item.state === "Saving" || isTrustworthyConversationId(item.chatId)
+      );
+      if (kept.length !== queue.items.length) {
+        await deps.session.set({ [STORAGE_KEYS.SUGGESTIONS]: { schemaVersion: "1.0.0", items: kept } });
+      }
+    }
+    return invalidated;
+  });
 }
 
 export async function clearAutomaticSessionSuggestionsUnlocked(

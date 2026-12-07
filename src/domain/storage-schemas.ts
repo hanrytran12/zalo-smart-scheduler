@@ -50,7 +50,8 @@ export const WatchedChatEntrySchema = z
   .object({
     label: z.string().trim().min(1).max(120),
     enabled: z.boolean(),
-    updatedAt: z.number().int().nonnegative()
+    updatedAt: z.number().int().nonnegative(),
+    identityStatus: z.literal("verified").optional()
   })
   .strict();
 

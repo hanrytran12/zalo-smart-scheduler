@@ -87,7 +87,13 @@ function createChromeRuntimeMessenger(): ContentRuntimeMessenger | null {
         if (!isAuthorizedExtensionSender(sender, chrome.runtime.id)) return undefined;
         if (isActiveChatContextQuery(msg)) {
           const active = extractActiveChatDescriptor(document, DEFAULT_ZALO_SELECTORS);
-          sendResponse(active === null ? null : { chatId: active.chatId, label: active.label });
+          sendResponse(
+            active === null
+              ? null
+              : active.identityStatus === "verified"
+                ? { chatId: active.chatId, label: active.label, identityStatus: "verified", source: active.source }
+                : { chatId: null, label: active.label, identityStatus: "unresolved", unresolvedReason: active.unresolvedReason }
+          );
           return false;
         }
         const parsed = parseContentPushMessage(msg);

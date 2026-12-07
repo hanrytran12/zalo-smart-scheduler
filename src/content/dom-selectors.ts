@@ -2,10 +2,19 @@ import type { ChatMessage } from "../domain/schemas.js";
 import { MAX_CONTEXT_CHARS } from "../prefilter/context-window.js";
 import { redactSensitiveText } from "../prefilter/redactor.js";
 import { isRecalledMessageText, normalizeWhitespace, safeSliceUtf16 } from "../prefilter/text-normalize.js";
+import {
+  CHAT_IDENTITY_OBSERVED_ATTRIBUTES, resolveActiveChatDescriptor, type ActiveChatDescriptor
+} from "./conversation-resolver.js";
+
+export { CHAT_IDENTITY_OBSERVED_ATTRIBUTES, type ActiveChatDescriptor };
 
 export interface ZaloDomSelectors {
   readonly chatRootSelectors: readonly string[];
   readonly chatTitleSelectors: readonly string[];
+  readonly chatHeaderSelectors?: readonly string[];
+  readonly chatIdAttributes?: readonly string[];
+  readonly activeConversationItemSelectors?: readonly string[];
+  readonly conversationItemTitleSelectors?: readonly string[];
   readonly messageListSelectors: readonly string[];
   readonly messageItemSelectors: readonly string[];
   readonly messageTextSelectors: readonly string[];
@@ -14,19 +23,21 @@ export interface ZaloDomSelectors {
 }
 
 export const DEFAULT_ZALO_SELECTORS: ZaloDomSelectors = {
-  chatRootSelectors: ["[data-chat-id]", "#chatViewContainer", ".chat-view"],
+  chatRootSelectors: ["[data-chat-id]", "[data-conversation-id]", "[data-thread-id]", "[data-peer-id]", "[data-group-id]", "#chatViewContainer", ".chat-view"],
   chatTitleSelectors: ["[data-testid='chat-header-title']", ".header-title", "header .title"],
+  chatHeaderSelectors: ["[data-testid='chat-header']", "#header", ".chat-header"],
+  chatIdAttributes: ["data-chat-id", "data-conversation-id", "data-thread-id", "data-peer-id", "data-group-id", "data-conv-id"],
+  activeConversationItemSelectors: [
+    "[data-testid='conversation-item'][aria-selected='true']", "[data-testid='conversation-item'].selected",
+    ".conv-item.selected", "[role='listitem'][aria-selected='true']", "[role='option'][aria-selected='true']"
+  ],
+  conversationItemTitleSelectors: ["[data-testid='conv-title']", ".conv-item-title", ".conv-title", ".truncate"],
   messageListSelectors: ["[data-testid='message-list']", "#messageViewScroll", ".message-view__scroll"],
   messageItemSelectors: ["[data-component='message-content-view']", "[data-msg-id]", "[data-message-id]", "[data-id]", ".msg-item", ".chat-message"],
   messageTextSelectors: ["[data-component='message-text-content']", "[data-testid='message-text']", ".message-text", ".text"],
   messageIdAttributes: ["data-qid", "data-msg-id", "data-message-id", "data-id", "id"],
   messageTimestampAttributes: ["data-timestamp", "data-ts", "data-time"]
 };
-
-export interface ActiveChatDescriptor {
-  readonly chatId: string;
-  readonly label: string;
-}
 
 export interface ExtractedDomMessage {
   readonly message: ChatMessage;
@@ -41,28 +52,12 @@ function queryFirst(root: ParentNode, selectors: readonly string[]): Element | n
   return null;
 }
 
-function fnv1aHex(input: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(16).padStart(8, "0");
-}
-
 export function extractActiveChatDescriptor(
   root: ParentNode,
-  selectors: ZaloDomSelectors = DEFAULT_ZALO_SELECTORS
+  selectors: ZaloDomSelectors = DEFAULT_ZALO_SELECTORS,
+  pageUrl?: string
 ): ActiveChatDescriptor | null {
-  const chatRoot = queryFirst(root, selectors.chatRootSelectors);
-  const titleEl = queryFirst(chatRoot ?? root, selectors.chatTitleSelectors);
-  const rawLabel = normalizeWhitespace(titleEl?.textContent ?? "");
-  const label = safeSliceUtf16(rawLabel.length > 0 ? rawLabel : "Zalo Chat", 120);
-
-  const explicitId = chatRoot?.getAttribute("data-chat-id")?.trim() ?? "";
-  if (explicitId.length > 0 && explicitId.length <= 128) return { chatId: explicitId, label };
-  if (rawLabel.length > 0) return { chatId: `zalo_chat_${fnv1aHex(rawLabel.toLowerCase())}`, label };
-  return null;
+  return resolveActiveChatDescriptor(root, selectors, pageUrl);
 }
 
 export function findMessageListElement(root: ParentNode, selectors: ZaloDomSelectors = DEFAULT_ZALO_SELECTORS): Element | null {

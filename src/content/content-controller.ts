@@ -1,3 +1,4 @@
+import { isTrustworthyConversationId } from "../domain/conversation-identity.js";
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
 import { prepareAutomaticExtraction } from "../prefilter/pipeline.js";
 import {
@@ -140,7 +141,7 @@ export class ContentRuntimeController {
   }
 
   async handleNewMessageWindow(evt: NewMessageWindowEvent): Promise<void> {
-    if (!this.running) return;
+    if (!this.running || !isTrustworthyConversationId(evt.chatId) || this.adapter.getActiveChatIdentityStatus() !== "verified") return;
     const capturedLifecycle = this.lifecycleEpoch;
     const prefiltered = await prepareAutomaticExtraction({ chatId: evt.chatId, messages: evt.messages });
     if (!prefiltered.shouldExtract || !this.running || this.lifecycleEpoch !== capturedLifecycle) return;

@@ -1,3 +1,4 @@
+import { normalizeActiveChatContext, type ActiveChatContext } from "../../domain/conversation-identity.js";
 import { isAllowedZaloPageUrl } from "../../domain/endpoint-allowlist.js";
 import type { ExtensionRequest, ExtensionResponse } from "../../domain/messages.js";
 import { TrustedStorageBarrier } from "../../domain/storage-barrier.js";
@@ -43,7 +44,7 @@ export interface ExtensionUiBridge {
   readManualDraft(): Promise<string>;
   saveManualDraft(text: string): Promise<void>;
   clearManualDraft(): Promise<void>;
-  getActiveChatContext(): Promise<{ readonly chatId: string; readonly label: string } | null>;
+  getActiveChatContext(): Promise<ActiveChatContext | null>;
 }
 
 export function createChromeUiBridge(): ExtensionUiBridge {
@@ -111,7 +112,7 @@ export function createChromeUiBridge(): ExtensionUiBridge {
     async clearManualDraft(): Promise<void> {
       await chrome.storage.session.remove(STORAGE_KEYS.MANUAL_DRAFT);
     },
-    async getActiveChatContext(): Promise<{ readonly chatId: string; readonly label: string } | null> {
+    async getActiveChatContext(): Promise<ActiveChatContext | null> {
       if (typeof chrome === "undefined" || typeof chrome.tabs?.query !== "function") return null;
       try {
         const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -120,13 +121,17 @@ export function createChromeUiBridge(): ExtensionUiBridge {
           return null;
         }
         const reply: unknown = await chrome.tabs.sendMessage(activeTab.id, { type: "GET_ACTIVE_CHAT_CONTEXT" });
-        if (typeof reply === "object" && reply !== null) {
-          const candidate = reply as { chatId?: unknown; label?: unknown };
-          if (typeof candidate.chatId === "string" && candidate.chatId.trim().length > 0 && typeof candidate.label === "string" && candidate.label.trim().length > 0) {
-            return { chatId: candidate.chatId, label: candidate.label };
-          }
-        }
-        return null;
+        if (typeof reply !== "object" || reply === null) return null;
+        const c = reply as { chatId?: unknown; label?: unknown; identityStatus?: unknown; source?: unknown; unresolvedReason?: unknown };
+        const label = typeof c.label === "string" && c.label.trim().length > 0 ? c.label.trim() : "Zalo Chat";
+        if (typeof c.chatId !== "string" && c.identityStatus !== "unresolved") return null;
+        return normalizeActiveChatContext({
+          chatId: typeof c.chatId === "string" ? c.chatId : null,
+          label,
+          ...(c.identityStatus === "verified" || c.identityStatus === "unresolved" ? { identityStatus: c.identityStatus } : {}),
+          ...(c.source === "dom_chat_root_attr" || c.source === "dom_header_attr" || c.source === "dom_active_conv_item_attr" || c.source === "url_conversation_id" || c.source === "none" ? { source: c.source } : {}),
+          ...(c.unresolvedReason === "MISSING_STABLE_ID" || c.unresolvedReason === "AMBIGUOUS_ACTIVE_ITEM" || c.unresolvedReason === "UNRELIABLE_LEGACY_ID" ? { unresolvedReason: c.unresolvedReason } : {})
+        });
       } catch {
         return null;
       }

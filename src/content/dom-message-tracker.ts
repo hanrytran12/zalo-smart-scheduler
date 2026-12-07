@@ -1,3 +1,4 @@
+import type { ConversationIdentityStatus } from "../domain/conversation-identity.js";
 import type { ChatMessage } from "../domain/schemas.js";
 import { compareExpandCollapseText, isRecalledMessageText } from "../prefilter/text-normalize.js";
 import { isRecalledMessageElement, type ExtractedDomMessage, type ZaloDomSelectors } from "./dom-selectors.js";
@@ -7,6 +8,7 @@ export type ExtractDomMessageFn = (el: Element, chatId: string, nowMs: number) =
 export interface ChatSwitchEvent {
   readonly previousChatId: string | null;
   readonly nextChatId: string | null;
+  readonly nextIdentityStatus?: ConversationIdentityStatus | null;
   readonly label: string | null;
   readonly chatSwitchEpoch: number;
 }

@@ -31,11 +31,11 @@
 
 ## 6. Module Layout (`src/`, `< 200` lines/file, pure LF, named exports)
 - `src/manifest-config.ts`: Least-privilege MV3 manifest builder.
-- `src/domain/`: `temporal.ts`, `schemas.ts`, `draft-normalizer.ts`, `endpoint-allowlist.ts`, `account-binding.ts`, `event-id.ts`, `lifecycle.ts`, `messages.ts`, `retention.ts`, `storage-adapter.ts`, `storage-barrier.ts`, `storage-locks.ts`, `storage-schemas.ts`, `storage-wipe.ts`, `storage-repo.ts`, `logger.ts`.
+- `src/domain/`: `temporal.ts`, `schemas.ts`, `draft-normalizer.ts`, `endpoint-allowlist.ts`, `account-binding.ts`, `conversation-identity.ts`, `event-id.ts`, `lifecycle.ts`, `messages.ts`, `retention.ts`, `storage-adapter.ts`, `storage-barrier.ts`, `storage-locks.ts`, `storage-schemas.ts`, `storage-wipe.ts`, `storage-repo.ts`, `logger.ts`.
 - `src/prefilter/`: `text-normalize.ts`, `redactor-patterns.ts`, `redactor.ts`, `intent-filter.ts`, `window-buffer-ops.ts`, `context-window.ts`, `pipeline.ts`.
 - `src/llm/`: `extractor-port.ts`, `prompt-builder.ts`, `grounding.ts`, `response-validator.ts`, `gemini-http.ts`, `gemini-extractor.ts`.
 - `src/calendar/`: `template-url.ts`, `oauth-client.ts`, `account-resolver.ts`, `event-matcher.ts`, `calendar-http.ts`, `calendar-mutations.ts`, `write-ledger.ts`, `reconciler.ts`, `calendar-client.ts`.
-- `src/content/`: `dom-selectors.ts`, `dom-message-tracker.ts`, `zalo-dom-adapter.ts`, `suggestion-queue.ts`, `card-edit-state.ts`, `card-dom.ts`, `suggestion-card.ts`, `content-trigger-sync.ts`, `content-controller.ts`, `content-entry.ts`.
+- `src/content/`: `conversation-resolver.ts`, `dom-selectors.ts`, `dom-message-tracker.ts`, `zalo-dom-adapter.ts`, `suggestion-queue.ts`, `card-edit-state.ts`, `card-dom.ts`, `suggestion-card.ts`, `content-trigger-sync.ts`, `content-controller.ts`, `content-entry.ts`.
 - `src/background/`: `sender-guard.ts`, `scoped-wipe.ts`, `runtime-store.ts`, `extraction-consolidator.ts`, `extraction-handler.ts`, `orchestrator-calendar-ops.ts`, `orchestrator.ts`, `service-worker.ts`.
 - `src/ui/`: `shared/{Icons.tsx,runtime-bridge.ts,ui-theme.css}`, `popup/{index.html,main.tsx,popup.css,PopupApp.tsx}`, `options/{index.html,main.tsx,options.css,OptionsApp.tsx}`.
 - `src/eval/`: `golden-runner.ts`, `live-eval-cli.ts` (`eval/golden-vietnamese-synthetic.json`).

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { normalizeActiveChatContext, type NormalizedActiveChatContext } from "../../domain/conversation-identity.js";
 import type { PublicExtensionStatus } from "../../domain/messages.js";
 import { BrandCalendarIcon, ChatRadarIcon, GearIcon, ShieldIcon, TrashIcon } from "../shared/Icons.js";
 import { GEMINI_PRIVACY_DISCLOSURE, TERMS_VERSION, type ExtensionUiBridge } from "../shared/runtime-bridge.js";
@@ -16,10 +17,11 @@ function openExtensionOptions(): void {
 
 export function PopupApp({ bridge }: PopupAppProps) {
   const [status, setStatus] = useState<PublicExtensionStatus | null>(null);
-  const [activeChat, setActiveChat] = useState<{ readonly chatId: string; readonly label: string } | null>(null);
+  const [activeChat, setActiveChat] = useState<NormalizedActiveChatContext | null>(null);
   const [consentChecked, setConsentChecked] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const verifiedChatId = activeChat?.identityStatus === "verified" ? activeChat.chatId : null;
 
   const refreshStatus = async (chatId: string | null): Promise<void> => {
     const res = await bridge.sendMessage<PublicExtensionStatus>({ version: 1, type: "GET_EXTENSION_STATUS", activeChatId: chatId });
@@ -30,10 +32,11 @@ export function PopupApp({ bridge }: PopupAppProps) {
     let ignore = false;
     void (async () => {
       try {
-        const chat = await bridge.getActiveChatContext();
+        const normalized = normalizeActiveChatContext(await bridge.getActiveChatContext());
         if (ignore) return;
-        setActiveChat(chat);
-        const res = await bridge.sendMessage<PublicExtensionStatus>({ version: 1, type: "GET_EXTENSION_STATUS", activeChatId: chat?.chatId ?? null });
+        setActiveChat(normalized);
+        const chatId = normalized?.identityStatus === "verified" ? normalized.chatId : null;
+        const res = await bridge.sendMessage<PublicExtensionStatus>({ version: 1, type: "GET_EXTENSION_STATUS", activeChatId: chatId });
         if (ignore) return;
         if (res.ok) setStatus(res.data); else setNotice(res.error.message);
       } finally {
@@ -47,7 +50,7 @@ export function PopupApp({ bridge }: PopupAppProps) {
     if (!consentChecked) return;
     const res = await bridge.sendMessage<{ readonly granted: boolean }>({ version: 1, type: "SET_CONSENT", granted: true, acknowledgedTermsVersion: TERMS_VERSION });
     setNotice(res.ok ? "Đã bật quyền xử lý dữ liệu." : res.error.message);
-    await refreshStatus(activeChat?.chatId ?? null);
+    await refreshStatus(verifiedChatId);
   };
 
   const handleRevokeConsent = async (): Promise<void> => {
@@ -62,11 +65,11 @@ export function PopupApp({ bridge }: PopupAppProps) {
           : "Đã thu hồi đồng ý và xóa toàn bộ dữ liệu cục bộ."
       );
     } else setNotice(res.error.message);
-    await refreshStatus(activeChat?.chatId ?? null);
+    await refreshStatus(verifiedChatId);
   };
 
   const handleToggleChat = async (): Promise<void> => {
-    if (activeChat === null || status === null || !status.consentGranted) return;
+    if (activeChat === null || activeChat.identityStatus !== "verified" || status === null || !status.consentGranted) return;
     const nextEnabled = !status.activeChatOptedIn;
     const res = await bridge.sendMessage<unknown>({ version: 1, type: "TOGGLE_CHAT_OPT_IN", chatId: activeChat.chatId, label: activeChat.label, enabled: nextEnabled });
     setNotice(res.ok ? (nextEnabled ? `Đã bật theo dõi chat "${activeChat.label}".` : `Đã tắt theo dõi chat "${activeChat.label}".`) : res.error.message);
@@ -78,7 +81,7 @@ export function PopupApp({ bridge }: PopupAppProps) {
     if (!res.ok) setNotice(res.error.message);
     else if (type === "AUTH_CONNECT") setNotice(res.data?.connected === true ? "Đã kết nối Google Calendar (đã xác minh)." : "Chưa xác minh được tài khoản Google Calendar.");
     else setNotice("Đã ngắt kết nối Google Calendar.");
-    await refreshStatus(activeChat?.chatId ?? null);
+    await refreshStatus(verifiedChatId);
   };
 
   const handleClearData = async (scope: "history" | "watched_chats" | "credentials" | "factory_reset"): Promise<void> => {
@@ -89,7 +92,7 @@ export function PopupApp({ bridge }: PopupAppProps) {
         : unknownCount > 0 ? `Đã xóa dữ liệu phạm vi: ${scope} (lưu ý: ${unknownCount} yêu cầu Calendar đang gửi có thể vẫn hoàn tất).`
           : `Đã xóa dữ liệu phạm vi: ${scope}.`
     );
-    await refreshStatus(activeChat?.chatId ?? null);
+    await refreshStatus(verifiedChatId);
   };
 
   return (
@@ -127,9 +130,18 @@ export function PopupApp({ bridge }: PopupAppProps) {
         <section className="zss-card zss-chat-card" aria-label="Theo dõi đoạn chat hiện tại">
           <h2 className="zss-card-title"><ChatRadarIcon />Theo dõi đoạn chat</h2>
           <p className="zss-chat-name">Đoạn chat hiện tại: {activeChat.label}</p>
-          <button className={status?.activeChatOptedIn ? "zss-btn zss-btn-secondary zss-btn-block" : "zss-btn zss-btn-primary zss-btn-block"} type="button" disabled={!status?.consentGranted} onClick={() => { void handleToggleChat(); }}>
-            {status?.activeChatOptedIn ? "Tắt theo dõi đoạn chat này" : "Bật theo dõi đoạn chat này"}
-          </button>
+          {activeChat.identityStatus === "unresolved" ? (
+            <>
+              <p className="zss-disclosure-warn" role="note">
+                Chưa xác định được ID hội thoại ổn định — tự động phát hiện đã tắt để tránh nhầm đoạn chat. Hãy dùng chuột phải &quot;Tạo lịch từ đoạn bôi đen&quot;.
+              </p>
+              <button className="zss-btn zss-btn-secondary zss-btn-block" type="button" disabled>Không thể bật tự động theo dõi</button>
+            </>
+          ) : (
+            <button className={status?.activeChatOptedIn ? "zss-btn zss-btn-secondary zss-btn-block" : "zss-btn zss-btn-primary zss-btn-block"} type="button" disabled={!status?.consentGranted} onClick={() => { void handleToggleChat(); }}>
+              {status?.activeChatOptedIn ? "Tắt theo dõi đoạn chat này" : "Bật theo dõi đoạn chat này"}
+            </button>
+          )}
         </section>
       )}
 

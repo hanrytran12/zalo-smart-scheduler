@@ -1,4 +1,5 @@
 import { AuthSessionRecordSchema, isVerifiedAccountBinding, type AuthSessionRecord } from "../domain/account-binding.js";
+import { isTrustworthyConversationId, sanitizeWatchedChatsMap } from "../domain/conversation-identity.js";
 import { assertConfirmationAuthorized, SuggestionRecordSchema, transitionSuggestionRecord, type ConfirmationAuthContext, type SuggestionRecord } from "../domain/lifecycle.js";
 import { PublicExtensionStatusSchema, type PublicExtensionStatus } from "../domain/messages.js";
 import { MSG_DEDUPE_TTL_MS, pruneMessageDedupeEntries, upsertBoundedSuggestionQueue } from "../domain/retention.js";
@@ -14,7 +15,7 @@ import {
 import type { WipeOutcomeSummary } from "../domain/storage-wipe.js";
 import {
   clearAutomaticSessionSuggestionsUnlocked, DEFAULT_STALE_EXTRACTING_MS, executeScopedLocalWipe,
-  reapStaleExtractingInSession, type ClearDataScope, type ScopedWipeResult
+  invalidateLegacyWatchedChatsInStorage, reapStaleExtractingInSession, type ClearDataScope, type ScopedWipeResult
 } from "./scoped-wipe.js";
 
 export interface RuntimeStoreDeps {
@@ -56,32 +57,37 @@ export class ServiceWorkerRuntimeStore {
   commitSuggestionIfGenerationMatches(expectedGen: number, record: SuggestionRecord): Promise<GenerationGuardedCommitResult> { return this.repo.commitSuggestionIfGenerationMatches(expectedGen, record); }
   recordRateLimitAttempt(maxAttempts: number, windowMs: number): Promise<boolean> { return this.repo.recordRateLimitAttempt(maxAttempts, windowMs); }
   reapStaleExtractingSuggestions(staleAfterMs = DEFAULT_STALE_EXTRACTING_MS): Promise<number> { return reapStaleExtractingInSession(this.session, this.locks, this.nowMs(), staleAfterMs); }
-  async listSuggestionsForChat(chatId: string, tabId?: number | null): Promise<readonly SuggestionRecord[]> {
+  async invalidateLegacyWatchedChats(): Promise<readonly string[]> {
+    await this.barrier.ensureReady("migrate-watched-chats");
+    return invalidateLegacyWatchedChatsInStorage({ local: this.local, session: this.session, locks: this.locks });
+  }
+  async listSuggestionsForChat(chatId: string, _tabId?: number | null): Promise<readonly SuggestionRecord[]> {
+    if (!isTrustworthyConversationId(chatId)) return [];
     return this.locks.withLock(LOCK_NAMES.L5_SUGGESTIONS, async () => {
       const raw = (await this.session.get(STORAGE_KEYS.SUGGESTIONS))[STORAGE_KEYS.SUGGESTIONS];
-      return raw === undefined ? [] : SuggestionQueueStoreSchema.parse(raw).items.filter(
-        (x) => (x.chatId === chatId && x.origin === "automatic") || (x.state === "Saved" && x.origin === "context_menu" && tabId != null && x.tabId === tabId)
-      );
+      return raw === undefined ? [] : SuggestionQueueStoreSchema.parse(raw).items.filter((x) => x.chatId === chatId && x.origin === "automatic");
     });
   }
 
   private async readConsentUnlocked(): Promise<ConsentRecord> { const r = (await this.local.get(STORAGE_KEYS.CONSENT))[STORAGE_KEYS.CONSENT]; return r === undefined ? createDefaultConsent(this.nowMs()) : ConsentRecordSchema.parse(r); }
   private async readWatchedChatsUnlocked(): Promise<WatchedChatsStore> { const r = (await this.local.get(STORAGE_KEYS.WATCHED_CHATS))[STORAGE_KEYS.WATCHED_CHATS]; return r === undefined ? { schemaVersion: "1.0.0", chats: {} } : WatchedChatsStoreSchema.parse(r); }
 
-  async toggleWatchedChatAtomic(chatId: string, label: string, enabled: boolean): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: "CONSENT_REQUIRED" }> {
+  async toggleWatchedChatAtomic(chatId: string, label: string, enabled: boolean): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: "CONSENT_REQUIRED" | "UNVERIFIED_CHAT_IDENTITY" }> {
     await this.barrier.ensureReady("toggle-chat-opt-in");
     return this.locks.withLock(LOCK_NAMES.L2_SETTINGS_CONSENT, async (ctx) => {
       if (enabled && !(await this.readConsentUnlocked()).granted) return { ok: false, reason: "CONSENT_REQUIRED" };
-      const store = await this.readWatchedChatsUnlocked();
-      const next = WatchedChatsStoreSchema.parse({ schemaVersion: "1.0.0", chats: { ...store.chats, [chatId]: { label, enabled, updatedAt: this.nowMs() } } });
-      await this.local.set({ [STORAGE_KEYS.WATCHED_CHATS]: next });
+      if (enabled && !isTrustworthyConversationId(chatId)) return { ok: false, reason: "UNVERIFIED_CHAT_IDENTITY" };
+      const { cleaned } = sanitizeWatchedChatsMap((await this.readWatchedChatsUnlocked()).chats);
+      if (isTrustworthyConversationId(chatId)) cleaned[chatId.trim()] = { label, enabled, updatedAt: this.nowMs(), identityStatus: "verified" };
+      await this.local.set({ [STORAGE_KEYS.WATCHED_CHATS]: WatchedChatsStoreSchema.parse({ schemaVersion: "1.0.0", chats: cleaned }) });
       if (!enabled) await ctx.withNestedLock(LOCK_NAMES.L5_SUGGESTIONS, () => clearAutomaticSessionSuggestionsUnlocked(this.session, chatId));
       return { ok: true };
     });
   }
 
   async isChatOptedIn(chatId: string): Promise<boolean> {
-    return this.locks.withLock(LOCK_NAMES.L2_SETTINGS_CONSENT, async () => (await this.readWatchedChatsUnlocked()).chats[chatId]?.enabled === true);
+    if (!isTrustworthyConversationId(chatId)) return false;
+    return this.locks.withLock(LOCK_NAMES.L2_SETTINGS_CONSENT, async () => (await this.readWatchedChatsUnlocked()).chats[chatId.trim()]?.enabled === true);
   }
   async isMessageAlreadyHandled(fingerprint: string): Promise<boolean> {
     return this.locks.withLock(LOCK_NAMES.L7_MSG_DEDUPE, async () => {
@@ -101,7 +107,7 @@ export class ServiceWorkerRuntimeStore {
     return this.locks.withLock(LOCK_NAMES.L2_SETTINGS_CONSENT, async (ctx) => {
       const consent = await this.readConsentUnlocked();
       if (!consent.granted || consent.wipeGeneration !== expectedGen) return { committed: false, reason: "WIPE_GENERATION_MISMATCH", externalSideEffectMayExist: false };
-      if (requireOptedInChatId !== null && (await this.readWatchedChatsUnlocked()).chats[requireOptedInChatId]?.enabled !== true) {
+      if (requireOptedInChatId !== null && (!isTrustworthyConversationId(requireOptedInChatId) || (await this.readWatchedChatsUnlocked()).chats[requireOptedInChatId.trim()]?.enabled !== true)) {
         return { committed: false, reason: "WIPE_GENERATION_MISMATCH", externalSideEffectMayExist: false };
       }
       return ctx.withNestedLock(LOCK_NAMES.L5_SUGGESTIONS, async () => {
@@ -179,7 +185,7 @@ export class ServiceWorkerRuntimeStore {
         return PublicExtensionStatusSchema.parse({
           hasGeminiKey: settings.geminiApiKey.trim().length > 0, googleConnected: verified,
           consentGranted: consent.granted, accountBindingStatus: verified ? "verified" : "unverified",
-          activeChatOptedIn: activeChatId !== null && watched.chats[activeChatId]?.enabled === true
+          activeChatOptedIn: activeChatId !== null && isTrustworthyConversationId(activeChatId) && watched.chats[activeChatId.trim()]?.enabled === true
         });
       });
     });

@@ -1,4 +1,5 @@
 import type { ContentExtractionReply } from "../content/content-controller.js";
+import { isTrustworthyConversationId } from "../domain/conversation-identity.js";
 import { buildMessageFingerprint } from "../domain/event-id.js";
 import { transitionSuggestionRecord, type SuggestionRecord } from "../domain/lifecycle.js";
 import type { PrivacySafeLogger } from "../domain/logger.js";
@@ -83,8 +84,9 @@ export class ExtractionOrchestrationHandler {
     catch { return { ok: false, error: { code: "STORAGE_ISOLATION_UNAVAILABLE", message: "Storage barrier unavailable", retryable: true } }; }
     const consent = await this.store.readConsent();
     if (!consent.granted) return { ok: false, error: { code: "CONSENT_REQUIRED", message: "Explicit data-processing consent is required", retryable: false } };
-    if (input.origin === "automatic" && (input.chatId === null || !(await this.store.isChatOptedIn(input.chatId)))) {
-      return { ok: false, error: { code: "CHAT_NOT_OPTED_IN", message: "Active chat is not opted in for automatic detection", retryable: false } };
+    if (input.origin === "automatic") {
+      if (!isTrustworthyConversationId(input.chatId)) return { ok: false, error: { code: "UNVERIFIED_CHAT_IDENTITY", message: "Conversation identity could not be verified; automatic extraction is disabled", retryable: false } };
+      if (!(await this.store.isChatOptedIn(input.chatId))) return { ok: false, error: { code: "CHAT_NOT_OPTED_IN", message: "Active chat is not opted in for automatic detection", retryable: false } };
     }
 
     let redactedMessages: readonly ChatMessage[];

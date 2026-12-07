@@ -50,7 +50,11 @@ export class ServiceWorkerOrchestrator {
 
   triggerBootReconciliation(): Promise<unknown> {
     if (this.bootReconcilePromise === null) {
-      this.bootReconcilePromise = Promise.all([this.store.reapStaleExtractingSuggestions().catch(() => 0), this.calendarClient.reconcilePendingWrites().catch(() => null)]);
+      this.bootReconcilePromise = Promise.all([
+        this.store.reapStaleExtractingSuggestions().catch(() => 0),
+        this.store.invalidateLegacyWatchedChats().catch(() => []),
+        this.calendarClient.reconcilePendingWrites().catch(() => null)
+      ]);
     }
     return this.bootReconcilePromise;
   }
@@ -128,7 +132,11 @@ export class ServiceWorkerOrchestrator {
     try {
       if (!req.enabled) this.extraction.abortAutomaticFlights(req.chatId);
       const res = await this.store.toggleWatchedChatAtomic(req.chatId, req.label, req.enabled);
-      if (!res.ok) return { ok: false, error: { code: "CONSENT_REQUIRED", message: "Consent required before opting in a chat", retryable: false } };
+      if (!res.ok) {
+        return res.reason === "UNVERIFIED_CHAT_IDENTITY"
+          ? { ok: false, error: { code: "UNVERIFIED_CHAT_IDENTITY", message: "Cannot opt in a conversation without a verified stable ID", retryable: false } }
+          : { ok: false, error: { code: "CONSENT_REQUIRED", message: "Consent required before opting in a chat", retryable: false } };
+      }
       if (!req.enabled) await this.tabMessenger?.broadcastToZaloTabs({ type: "CLEAR_SUGGESTIONS", chatId: req.chatId });
       return { ok: true, data: { chatId: req.chatId, enabled: req.enabled } };
     } catch (err) { return this.toStorageError(err); }

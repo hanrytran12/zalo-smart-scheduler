@@ -1,3 +1,4 @@
+import type { ConversationIdentityStatus } from "../domain/conversation-identity.js";
 import type { ChatMessage } from "../domain/schemas.js";
 import { SingleChatWindowBuffer } from "../prefilter/context-window.js";
 import {
@@ -5,8 +6,8 @@ import {
   type MessagesRemovedEvent, type NewMessageWindowEvent, type TrackerSyncResult, type ZaloDomAdapterOptions
 } from "./dom-message-tracker.js";
 import {
-  collectPrependedNodes, DEFAULT_ZALO_SELECTORS, extractActiveChatDescriptor, extractMessageFromElement,
-  findMessageElements, findMessageListElement, isDescendantOfAny, isNearListBottom,
+  CHAT_IDENTITY_OBSERVED_ATTRIBUTES, collectPrependedNodes, DEFAULT_ZALO_SELECTORS, extractActiveChatDescriptor,
+  extractMessageFromElement, findMessageElements, findMessageListElement, isDescendantOfAny, isNearListBottom,
   type ActiveChatDescriptor, type ZaloDomSelectors
 } from "./dom-selectors.js";
 
@@ -66,14 +67,16 @@ export class ZaloDomAdapter {
     const doc = this.root.nodeType === 9 ? (this.root as Document) : this.root.ownerDocument;
     const MutationObs = doc?.defaultView?.MutationObserver ?? globalThis.MutationObserver;
     this.observer = new MutationObs((mutations) => this.handleMutations(mutations));
-    this.observer.observe(this.root.nodeType === 9 ? (this.root as Document).body ?? this.root : this.root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["data-chat-id"] });
+    this.observer.observe(this.root.nodeType === 9 ? (this.root as Document).body ?? this.root : this.root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: [...CHAT_IDENTITY_OBSERVED_ATTRIBUTES] });
   }
   stop(): void { this.observer?.disconnect(); this.observer = null; this.observedListEl?.removeEventListener("scroll", this.boundScrollHandler); this.observedListEl = null; }
-  getActiveChatId(): string | null { return this.activeChat?.chatId ?? null; }
+  getActiveChatId(): string | null { return this.activeChat?.identityStatus === "verified" ? this.activeChat.chatId : null; }
   getActiveChatLabel(): string | null { return this.activeChat?.label ?? null; }
+  getActiveChatIdentityStatus(): ConversationIdentityStatus | null { return this.activeChat?.identityStatus ?? null; }
+  getActiveChatDescriptor(): ActiveChatDescriptor | null { return this.activeChat; }
   getChatSwitchEpoch(): number { return this.chatSwitchEpoch; }
   getWindowMessages(chatId: string): readonly ChatMessage[] { return this.windowBuffer.getWindow(chatId).messages; }
-  isAdapterHealthy(): boolean { return this.activeChat !== null && findMessageListElement(this.root, this.selectors) !== null; }
+  isAdapterHealthy(): boolean { return this.activeChat?.identityStatus === "verified" && findMessageListElement(this.root, this.selectors) !== null; }
   private attachScrollListener(listEl: Element | null): boolean {
     if (listEl === this.observedListEl) return false;
     this.observedListEl?.removeEventListener("scroll", this.boundScrollHandler);
@@ -104,17 +107,18 @@ export class ZaloDomAdapter {
   }
   syncActiveChat(initial = false): boolean {
     const nextChat = extractActiveChatDescriptor(this.root, this.selectors);
-    const prevId = this.activeChat?.chatId ?? null;
-    const nextId = nextChat?.chatId ?? null;
-    if (!initial && prevId === nextId) return false;
+    const prevId = this.activeChat?.identityStatus === "verified" ? this.activeChat.chatId : null;
+    const nextId = nextChat?.identityStatus === "verified" ? nextChat.chatId : null;
+    if (!initial && prevId === nextId) { this.activeChat = nextChat; return false; }
+    if (!initial && prevId !== null) this.windowBuffer.clearChat(prevId);
     this.activeChat = nextChat;
     if (!initial) this.chatSwitchEpoch += 1;
     this.lastScrollUpAtMs = -Infinity;
     this.baselineSeededAtMs = this.nowMs();
     const listEl = findMessageListElement(this.root, this.selectors);
     this.attachScrollListener(listEl);
-    this.resetAndSeed(nextChat !== null && listEl !== null ? findMessageElements(listEl, this.selectors) : [], nextId);
-    if (!initial) this.onChatChanged?.({ previousChatId: prevId, nextChatId: nextId, label: nextChat?.label ?? null, chatSwitchEpoch: this.chatSwitchEpoch });
+    this.resetAndSeed(nextId !== null && listEl !== null ? findMessageElements(listEl, this.selectors) : [], nextId);
+    if (!initial) this.onChatChanged?.({ previousChatId: prevId, nextChatId: nextId, nextIdentityStatus: nextChat?.identityStatus ?? null, label: nextChat?.label ?? null, chatSwitchEpoch: this.chatSwitchEpoch });
     return true;
   }
 
@@ -167,7 +171,7 @@ export class ZaloDomAdapter {
   }
 
   private handleMutations(mutations: readonly MutationRecord[]): void {
-    if (this.syncActiveChat(false) || this.activeChat === null) return;
+    if (this.syncActiveChat(false) || this.activeChat === null || this.activeChat.identityStatus !== "verified") return;
     const listEl = findMessageListElement(this.root, this.selectors);
     if (listEl === null) return;
     const listSwapped = this.attachScrollListener(listEl);
