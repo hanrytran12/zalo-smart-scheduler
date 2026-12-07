@@ -84,10 +84,22 @@ export type MessageDedupeStore = z.infer<typeof MessageDedupeStoreSchema>;
 export const EventWriteStateSchema = z.enum([
   "saving",
   "saved",
+  "deleted",
   "abandoned_account_switch",
   "unknown_external_outcome"
 ]);
 export type EventWriteState = z.infer<typeof EventWriteStateSchema>;
+
+export const PreviousWriteSnapshotSchema = z
+  .object({
+    canonicalStartUtc: z.string().min(1).max(64),
+    canonicalEndUtc: z.string().min(1).max(64),
+    titleHash: z.string().min(1).max(64),
+    etag: z.string().trim().min(1).max(256).nullable().optional(),
+    htmlLink: z.string().refine(isAllowedCalendarLinkUrl, "Invalid or unsafe Google Calendar HTTPS URL").nullable()
+  })
+  .strict();
+export type PreviousWriteSnapshot = z.infer<typeof PreviousWriteSnapshotSchema>;
 
 export const EventWriteEntrySchema = z
   .object({
@@ -99,6 +111,9 @@ export const EventWriteEntrySchema = z
     canonicalStartUtc: z.string().min(1).max(64),
     canonicalEndUtc: z.string().min(1).max(64),
     titleHash: z.string().min(1).max(64),
+    etag: z.string().trim().min(1).max(256).nullable().optional(),
+    pendingOperation: z.enum(["create", "update", "delete"]).optional(),
+    previousSnapshot: PreviousWriteSnapshotSchema.optional(),
     htmlLink: z
       .string()
       .refine(isAllowedCalendarLinkUrl, "Invalid or unsafe Google Calendar HTTPS URL")

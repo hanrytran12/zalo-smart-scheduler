@@ -39,9 +39,9 @@ export const CalendarWriteFailureMetaSchema = z
   .object({
     kind: z.literal("calendar_write"),
     code: z.enum([
-      "AUTH_REQUIRED", "UNVERIFIED_ACCOUNT", "ACCOUNT_SWITCHED", "NETWORK_LOST",
-      "EVENT_PREVIOUSLY_CANCELLED", "EVENT_ID_COLLISION", "PROVIDER_ERROR",
-      "STORAGE_ISOLATION_UNAVAILABLE"
+      "AUTH_REQUIRED", "FORBIDDEN", "RATE_LIMITED", "PRECONDITION_FAILED", "UNVERIFIED_ACCOUNT",
+      "ACCOUNT_SWITCHED", "NETWORK_LOST", "EVENT_PREVIOUSLY_CANCELLED", "EVENT_ID_COLLISION",
+      "PROVIDER_ERROR", "STORAGE_ISOLATION_UNAVAILABLE"
     ]),
     retryable: z.boolean(),
     writeOutcome: WriteOutcomeSchema,

@@ -1,10 +1,13 @@
 import { evaluateReconciliationEligibility, isVerifiedAccountBinding, type AuthSessionRecord } from "../domain/account-binding.js";
 import type { CalendarWriteFailureMeta } from "../domain/lifecycle.js";
 import type { EventWriteEntry } from "../domain/storage-schemas.js";
-import { getCalendarEventById, type CalendarGetOutcome } from "./calendar-http.js";
+import { getCalendarEventById, runWithSingleTokenRefresh, type CalendarGetOutcome, type TokenRefreshState } from "./calendar-http.js";
 import { verifyFetchedEventMatchesIntent } from "./event-matcher.js";
+import { reconcilePendingUpdateOrDeleteEntry } from "./mutation-reconciler.js";
 import type { CalendarFetchLike, CalendarOAuthClient } from "./oauth-client.js";
 import type { CalendarWriteLedger } from "./write-ledger.js";
+
+export { runWithSingleTokenRefresh, type TokenRefreshState };
 
 export type CalendarWriteResult =
   | { readonly ok: true; readonly calendarEventId: string; readonly htmlLink: string | null; readonly reconciled: boolean; readonly deduplicated: boolean }
@@ -19,12 +22,6 @@ export interface ReconciliationSummary {
   readonly barrierUnavailable: boolean;
 }
 
-export interface TokenRefreshState {
-  token: string;
-  refreshed: boolean;
-  accountId: string;
-}
-
 export interface ReconcilerDeps {
   readonly ledger: CalendarWriteLedger;
   readonly oauth: CalendarOAuthClient;
@@ -32,6 +29,7 @@ export interface ReconcilerDeps {
   readonly getProfileAccountId?: (signal?: AbortSignal) => Promise<string | null>;
   readonly nowMs: () => number;
   readonly timeoutMs: number;
+  readonly retryDelayMs?: number;
 }
 
 export function makeWriteFailure(
@@ -41,24 +39,9 @@ export function makeWriteFailure(
   return { ok: false, error: { kind: "calendar_write", code, retryable, writeOutcome, calendarEventId, fallbackTemplateUrl, failedAt }, message };
 }
 
-export async function runWithSingleTokenRefresh<T extends { readonly ok: boolean; readonly kind?: string }>(
-  oauth: CalendarOAuthClient, tokenState: TokenRefreshState, op: (token: string) => Promise<T>
-): Promise<T> {
-  const first = await op(tokenState.token);
-  if (first.ok || first.kind !== "unauthorized" || tokenState.refreshed) return first;
-  tokenState.refreshed = true;
-  const refreshed = await oauth.refreshTokenOnce(tokenState.token, tokenState.accountId);
-  if (refreshed === null) return first;
-  tokenState.token = refreshed;
-  return op(refreshed);
-}
-
 export async function verifyConflictOrResumedEntry(
   deps: ReconcilerDeps,
-  params: {
-    readonly tokenState: TokenRefreshState; readonly expectedGeneration: number; readonly session: AuthSessionRecord;
-    readonly entry: EventWriteEntry; readonly fallbackTemplateUrl: string; readonly signal?: AbortSignal;
-  }
+  params: { readonly tokenState: TokenRefreshState; readonly expectedGeneration: number; readonly session: AuthSessionRecord; readonly entry: EventWriteEntry; readonly fallbackTemplateUrl: string; readonly signal?: AbortSignal }
 ): Promise<CalendarWriteResult | "NOT_FOUND_ON_REMOTE"> {
   const live = await deps.ledger.readAuthAndGeneration();
   if (live.wipeGeneration !== params.expectedGeneration) {
@@ -73,7 +56,7 @@ export async function verifyConflictOrResumedEntry(
   );
   if (!outcome.ok) {
     if (outcome.kind === "not_found") return "NOT_FOUND_ON_REMOTE";
-    return makeWriteFailure(outcome.kind === "unauthorized" ? "AUTH_REQUIRED" : "NETWORK_LOST", true, "unknown_external_outcome", params.entry.calendarEventId, params.fallbackTemplateUrl, deps.nowMs(), outcome.message);
+    return makeWriteFailure(outcome.kind === "unauthorized" ? "AUTH_REQUIRED" : outcome.kind === "forbidden" ? "FORBIDDEN" : "NETWORK_LOST", outcome.kind !== "forbidden", "unknown_external_outcome", params.entry.calendarEventId, params.fallbackTemplateUrl, deps.nowMs(), outcome.message);
   }
   const check = await verifyFetchedEventMatchesIntent(outcome.event, params.entry);
   if (!check.match) {
@@ -81,7 +64,8 @@ export async function verifyConflictOrResumedEntry(
     await deps.ledger.commitOutcomeIfEpochAndGenerationMatch(params.expectedGeneration, params.session.authEpochId, { ...params.entry, state: "unknown_external_outcome", updatedAt: deps.nowMs() });
     return makeWriteFailure(check.code, false, writeOutcome, params.entry.calendarEventId, params.fallbackTemplateUrl, deps.nowMs(), `Calendar reconciliation failed closed: ${check.code}`);
   }
-  const savedCommit = await deps.ledger.commitOutcomeIfEpochAndGenerationMatch(params.expectedGeneration, params.session.authEpochId, { ...params.entry, state: "saved", htmlLink: check.htmlLink, updatedAt: deps.nowMs() });
+  const { pendingOperation: _op, previousSnapshot: _ps, ...base } = params.entry;
+  const savedCommit = await deps.ledger.commitOutcomeIfEpochAndGenerationMatch(params.expectedGeneration, params.session.authEpochId, { ...base, state: "saved", etag: check.etag, htmlLink: check.htmlLink, updatedAt: deps.nowMs() });
   if (!savedCommit.committed) {
     return makeWriteFailure("ACCOUNT_SWITCHED", false, "unknown_external_outcome", params.entry.calendarEventId, params.fallbackTemplateUrl, deps.nowMs(), "Session or wipe generation changed before local commit");
   }
@@ -94,26 +78,21 @@ async function resolveLiveProfileId(deps: ReconcilerDeps, signal?: AbortSignal):
     const raw = await deps.getProfileAccountId(signal);
     const trimmed = typeof raw === "string" ? raw.trim() : "";
     return trimmed.length > 0 && trimmed.length <= 128 ? trimmed : null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 export async function reconcilePendingWritesBatch(deps: ReconcilerDeps, signal?: AbortSignal): Promise<ReconciliationSummary> {
   const summary = { reconciledSaved: 0, abandonedAccountSwitch: 0, failedClosed: 0, skippedUnverifiedOrAuth: 0, readyForRetry: 0, barrierUnavailable: false };
   let pending: readonly EventWriteEntry[];
   let initial: { readonly session: AuthSessionRecord | null; readonly wipeGeneration: number };
-  try {
-    initial = await deps.ledger.readAuthAndGeneration();
-    pending = await deps.ledger.listSavingEntries();
-  } catch { return { ...summary, barrierUnavailable: true }; }
+  try { initial = await deps.ledger.readAuthAndGeneration(); pending = await deps.ledger.listSavingEntries(); }
+  catch { return { ...summary, barrierUnavailable: true }; }
   if (pending.length === 0) return summary;
   if (initial.session === null || !isVerifiedAccountBinding(initial.session.binding)) {
     for (const entry of pending) {
       if (initial.session !== null && entry.accountScope.authEpochId !== initial.session.authEpochId &&
-          await deps.ledger.markSavingEntryAbandonedIfMatches(entry.calendarEventId, initial.wipeGeneration, entry.accountScope.authEpochId)) {
-        summary.abandonedAccountSwitch += 1;
-      } else summary.skippedUnverifiedOrAuth += 1;
+          await deps.ledger.markSavingEntryAbandonedIfMatches(entry.calendarEventId, initial.wipeGeneration, entry.accountScope.authEpochId)) summary.abandonedAccountSwitch += 1;
+      else summary.skippedUnverifiedOrAuth += 1;
     }
     return summary;
   }
@@ -121,9 +100,7 @@ export async function reconcilePendingWritesBatch(deps: ReconcilerDeps, signal?:
   const liveProfile = await resolveLiveProfileId(deps, signal);
   if (liveProfile === null) return { ...summary, skippedUnverifiedOrAuth: pending.length };
   if (liveProfile !== undefined && liveProfile !== accountId) {
-    for (const entry of pending) {
-      if (await deps.ledger.markSavingEntryAbandonedIfMatches(entry.calendarEventId, initial.wipeGeneration, entry.accountScope.authEpochId)) summary.abandonedAccountSwitch += 1;
-    }
+    for (const entry of pending) if (await deps.ledger.markSavingEntryAbandonedIfMatches(entry.calendarEventId, initial.wipeGeneration, entry.accountScope.authEpochId)) summary.abandonedAccountSwitch += 1;
     return summary;
   }
   const initialToken = await deps.oauth.getToken(false, accountId);
@@ -132,22 +109,25 @@ export async function reconcilePendingWritesBatch(deps: ReconcilerDeps, signal?:
   for (let i = 0; i < pending.length; i += 1) {
     const entry = pending[i]!;
     const live = await deps.ledger.readAuthAndGeneration();
-    if (live.wipeGeneration !== initial.wipeGeneration || live.session?.authEpochId !== initial.session.authEpochId) {
-      summary.skippedUnverifiedOrAuth += pending.length - i;
-      break;
-    }
+    if (live.wipeGeneration !== initial.wipeGeneration || live.session?.authEpochId !== initial.session.authEpochId) { summary.skippedUnverifiedOrAuth += pending.length - i; break; }
     if (live.session === null) { summary.skippedUnverifiedOrAuth += 1; continue; }
     const elig = evaluateReconciliationEligibility(entry.accountScope, live.session);
     if (!elig.allowed) {
-      if ((elig.reason === "ACCOUNT_MISMATCH" || elig.reason === "AUTH_EPOCH_ROTATED") &&
-          await deps.ledger.markSavingEntryAbandonedIfMatches(entry.calendarEventId, live.wipeGeneration, entry.accountScope.authEpochId)) {
-        summary.abandonedAccountSwitch += 1;
-      } else summary.skippedUnverifiedOrAuth += 1;
+      if ((elig.reason === "ACCOUNT_MISMATCH" || elig.reason === "AUTH_EPOCH_ROTATED") && await deps.ledger.markSavingEntryAbandonedIfMatches(entry.calendarEventId, live.wipeGeneration, entry.accountScope.authEpochId)) summary.abandonedAccountSwitch += 1;
+      else summary.skippedUnverifiedOrAuth += 1;
       continue;
     }
-    const outcome = await runWithSingleTokenRefresh<CalendarGetOutcome>(deps.oauth, tokenState, (t) =>
-      getCalendarEventById(deps.fetchFn, { token: t, calendarEventId: entry.calendarEventId, timeoutMs: deps.timeoutMs, signal })
-    );
+    if (entry.pendingOperation === "update" || entry.pendingOperation === "delete") {
+      const res = await reconcilePendingUpdateOrDeleteEntry({ ledger: deps.ledger, oauth: deps.oauth, fetchFn: deps.fetchFn, timeoutMs: deps.timeoutMs, nowMs: deps.nowMs, wipeGeneration: live.wipeGeneration, session: live.session, entry, tokenState, signal });
+      if (res === "reconciled_saved") summary.reconciledSaved += 1;
+      else if (res === "ready_for_retry") summary.readyForRetry += 1;
+      else if (res === "failed_closed") summary.failedClosed += 1;
+      else if (res === "abandoned") summary.abandonedAccountSwitch += 1;
+      else if (res === "unauthorized_break") { summary.skippedUnverifiedOrAuth += pending.length - i; break; }
+      else summary.skippedUnverifiedOrAuth += 1;
+      continue;
+    }
+    const outcome = await runWithSingleTokenRefresh<CalendarGetOutcome>(deps.oauth, tokenState, (t) => getCalendarEventById(deps.fetchFn, { token: t, calendarEventId: entry.calendarEventId, timeoutMs: deps.timeoutMs, signal }));
     if (!outcome.ok) {
       if (outcome.kind === "not_found") {
         const c = await deps.ledger.commitOutcomeIfEpochAndGenerationMatch(live.wipeGeneration, live.session.authEpochId, { ...entry, state: "unknown_external_outcome", updatedAt: deps.nowMs() });
@@ -157,12 +137,11 @@ export async function reconcilePendingWritesBatch(deps: ReconcilerDeps, signal?:
       continue;
     }
     const check = await verifyFetchedEventMatchesIntent(outcome.event, entry);
+    const { pendingOperation: _op, previousSnapshot: _ps, ...base } = entry;
     const commit = await deps.ledger.commitOutcomeIfEpochAndGenerationMatch(live.wipeGeneration, live.session.authEpochId, {
-      ...entry, state: check.match ? "saved" : "unknown_external_outcome", htmlLink: check.match ? check.htmlLink : entry.htmlLink, updatedAt: deps.nowMs()
+      ...base, state: check.match ? "saved" : "unknown_external_outcome", ...(check.match ? { etag: check.etag, htmlLink: check.htmlLink } : {}), updatedAt: deps.nowMs()
     });
-    if (!commit.committed) summary.abandonedAccountSwitch += 1;
-    else if (check.match) summary.reconciledSaved += 1;
-    else summary.failedClosed += 1;
+    if (!commit.committed) summary.abandonedAccountSwitch += 1; else if (check.match) summary.reconciledSaved += 1; else summary.failedClosed += 1;
   }
   return summary;
 }

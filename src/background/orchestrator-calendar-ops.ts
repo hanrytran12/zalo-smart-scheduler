@@ -61,7 +61,10 @@ export async function executeOrchestratedSaveOrUpdate(
   }
 
   const write = updateTarget !== null
-    ? await deps.calendarClient.updateExistingEvent({ suggestionId: savingRecord.suggestionId, fingerprint: savingRecord.fingerprint, calendarEventId: updateTarget.calendarEventId, draft: req.draft })
+    ? await deps.calendarClient.updateExistingEvent({
+        suggestionId: savingRecord.suggestionId, fingerprint: savingRecord.fingerprint, calendarEventId: updateTarget.calendarEventId, draft: req.draft,
+        expectedPrevious: { previousTitle: updateTarget.previousTitle, previousStartISO: updateTarget.previousStartISO, previousEndISO: updateTarget.previousEndISO }
+      })
     : await deps.calendarClient.createEventIdempotent({ suggestionId: savingRecord.suggestionId, fingerprint: savingRecord.fingerprint, draft: req.draft });
 
   if (write.ok) {
@@ -95,7 +98,10 @@ export async function executeOrchestratedDelete(
     return { ok: false, error: { code: "CONFLICT_OR_STALE", message: "Suggestion is not bound to an authorized deletable event", retryable: false } };
   }
 
-  const del = await deps.calendarClient.deleteExistingEvent({ calendarEventId: target.calendarEventId });
+  const del = await deps.calendarClient.deleteExistingEvent({
+    calendarEventId: target.calendarEventId,
+    expectedPrevious: { previousTitle: target.previousTitle, previousStartISO: target.previousStartISO, previousEndISO: target.previousEndISO }
+  });
   if (del.ok) {
     const saved = transitionSuggestionRecord(savingRecord, "Saved", { calendarEventId: target.calendarEventId, targetEvent: target }, deps.nowMs());
     const committed = await deps.store.commitSuggestionIfGenerationMatches(startGeneration, saved);

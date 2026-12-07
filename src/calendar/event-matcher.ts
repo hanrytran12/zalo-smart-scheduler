@@ -9,14 +9,24 @@ export interface FetchedCalendarEvent {
   readonly startDateTime: string | null;
   readonly endDateTime: string | null;
   readonly htmlLink: string | null;
+  readonly etag: string | null;
 }
 
 export type IntentVerificationResult =
-  | { readonly match: true; readonly htmlLink: string | null }
+  | { readonly match: true; readonly htmlLink: string | null; readonly etag: string | null }
   | { readonly match: false; readonly code: "EVENT_PREVIOUSLY_CANCELLED" | "EVENT_ID_COLLISION" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+export function extractEventEtag(payload: unknown, headerEtag?: string | null): string | null {
+  if (isRecord(payload) && typeof payload.etag === "string") {
+    const bodyTag = payload.etag.trim();
+    if (bodyTag.length > 0 && bodyTag.length <= 256) return bodyTag;
+  }
+  const hdr = typeof headerEtag === "string" ? headerEtag.trim() : "";
+  return hdr.length > 0 && hdr.length <= 256 ? hdr : null;
 }
 
 export async function hashNormalizedTitle(title: string): Promise<string> {
@@ -32,7 +42,7 @@ export function extractSafeHtmlLink(payload: unknown): string | null {
   return isAllowedCalendarLinkUrl(payload.htmlLink) ? payload.htmlLink : null;
 }
 
-export function parseFetchedEvent(payload: unknown): FetchedCalendarEvent | null {
+export function parseFetchedEvent(payload: unknown, headerEtag?: string | null): FetchedCalendarEvent | null {
   if (!isRecord(payload) || typeof payload.id !== "string") {
     return null;
   }
@@ -44,7 +54,8 @@ export function parseFetchedEvent(payload: unknown): FetchedCalendarEvent | null
     summary: typeof payload.summary === "string" ? payload.summary : "",
     startDateTime: startObj !== null && typeof startObj.dateTime === "string" ? startObj.dateTime : null,
     endDateTime: endObj !== null && typeof endObj.dateTime === "string" ? endObj.dateTime : null,
-    htmlLink: extractSafeHtmlLink(payload)
+    htmlLink: extractSafeHtmlLink(payload),
+    etag: extractEventEtag(payload, headerEtag)
   };
 }
 
@@ -79,5 +90,5 @@ export async function verifyFetchedEventMatchesIntent(
   ) {
     return { match: false, code: "EVENT_ID_COLLISION" };
   }
-  return { match: true, htmlLink: fetched.htmlLink };
+  return { match: true, htmlLink: fetched.htmlLink, etag: fetched.etag };
 }
