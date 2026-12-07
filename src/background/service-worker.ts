@@ -6,12 +6,15 @@ import type { KeyValueStorageArea } from "../domain/storage-adapter.js";
 import { TrustedStorageBarrier, type StorageAccessLevelArea, type StorageBarrierInitResult } from "../domain/storage-barrier.js";
 import { createInMemoryLockManager, OrderedLockCoordinator, type WebLocksLike } from "../domain/storage-locks.js";
 import { GeminiExtractor } from "../llm/gemini-extractor.js";
+import {
+  CONTEXT_MENU_EXTRACT_ID, CONTEXT_MENU_EXTRACT_TITLE, CONTEXT_MENU_LOADING_NOTICE,
+  ensureContextMenuPresent, registerContextMenuFresh, resolveContextMenuSelectionText
+} from "./context-menu.js";
 import { ServiceWorkerOrchestrator, type TabPushMessenger } from "./orchestrator.js";
 import { ServiceWorkerRuntimeStore } from "./runtime-store.js";
 
 export type { StorageAccessLevelArea, StorageBarrierInitResult };
-
-export const CONTEXT_MENU_EXTRACT_ID = "zss-extract-selection";
+export { CONTEXT_MENU_EXTRACT_ID, CONTEXT_MENU_EXTRACT_TITLE };
 
 export interface RuntimeLifecycleApi {
   readonly onInstalled: { addListener(callback: () => void): void };
@@ -56,6 +59,17 @@ function createChromeTabMessenger(): TabPushMessenger {
       } catch { /* Best-effort broadcast. */ }
     }
   };
+}
+
+async function queryTabSelectedText(tabId: number): Promise<string> {
+  try {
+    const reply: unknown = await chrome.tabs?.sendMessage?.(tabId, { type: "GET_SELECTED_TEXT" }, { frameId: 0 });
+    if (typeof reply === "string") return reply.trim();
+    if (typeof reply === "object" && reply !== null && typeof (reply as { selectedText?: unknown }).selectedText === "string") {
+      return (reply as { selectedText: string }).selectedText.trim();
+    }
+  } catch { /* Tab may not have content script ready or selection available. */ }
+  return "";
 }
 
 function formatLocalReferenceIso(now: Date): string {
@@ -104,37 +118,46 @@ export function wireChromeServiceWorkerRuntime(): ServiceWorkerOrchestrator | nu
       }
     }
   });
+  const tabMessenger = createChromeTabMessenger();
   const orchestrator = new ServiceWorkerOrchestrator({
     runtimeId: chrome.runtime.id,
     store,
     createExtractor: ({ apiKey, model, rateLimiter }) => new GeminiExtractor({ apiKey, model, rateLimiter }),
     calendarClient,
-    tabMessenger: createChromeTabMessenger(),
+    tabMessenger,
     logger
   });
 
-  chrome.runtime.onInstalled.addListener(() => {
-    chrome.contextMenus?.removeAll(() => {
-      chrome.contextMenus?.create({
-        id: CONTEXT_MENU_EXTRACT_ID,
-        title: "Tạo lịch Google Calendar từ đoạn tin đã chọn",
-        contexts: ["selection"],
-        documentUrlPatterns: ["https://chat.zalo.me/*"]
-      });
-    });
+  const getLastError = () => chrome.runtime.lastError;
+  chrome.runtime.onInstalled.addListener(() => { registerContextMenuFresh(chrome.contextMenus, getLastError); });
+  chrome.runtime.onStartup.addListener(() => {
+    registerContextMenuFresh(chrome.contextMenus, getLastError);
+    void orchestrator.triggerBootReconciliation();
   });
-
-  chrome.runtime.onStartup.addListener(() => { void orchestrator.triggerBootReconciliation(); });
+  ensureContextMenuPresent(chrome.contextMenus, getLastError);
   void orchestrator.triggerBootReconciliation();
 
   chrome.contextMenus?.onClicked.addListener((info, tab) => {
     if (info.menuItemId !== CONTEXT_MENU_EXTRACT_ID) return;
     if (info.frameId !== undefined && info.frameId !== 0) return;
-    if (typeof info.selectionText !== "string" || typeof tab?.id !== "number") return;
+    if (typeof tab?.id !== "number") return;
     const pageUrl = typeof info.pageUrl === "string" ? info.pageUrl : (tab.url ?? "");
     if (!isAllowedZaloPageUrl(pageUrl)) return;
+    const tabId = tab.id;
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh";
-    void orchestrator.handleContextMenuSelection(info.selectionText, tab.id, formatLocalReferenceIso(new Date()), tz);
+    void (async () => {
+      try {
+        const selectedText = await resolveContextMenuSelectionText(
+          typeof info.selectionText === "string" ? info.selectionText : undefined, tabId, queryTabSelectedText
+        );
+        if (selectedText.length > 0) {
+          await tabMessenger.sendToTab(tabId, { type: "PUSH_NOTICE", notice: { message: CONTEXT_MENU_LOADING_NOTICE, tone: "info" } });
+        }
+        await orchestrator.handleContextMenuSelection(selectedText, tabId, formatLocalReferenceIso(new Date()), tz);
+      } catch {
+        await tabMessenger.sendToTab(tabId, { type: "PUSH_NOTICE", notice: { message: "Không thể xử lý đoạn tin đã chọn, vui lòng thử lại.", tone: "error" } });
+      }
+    })();
   });
 
   chrome.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {

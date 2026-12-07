@@ -133,7 +133,7 @@ export function PopupApp({ bridge }: PopupAppProps) {
           {activeChat.identityStatus === "unresolved" ? (
             <>
               <p className="zss-disclosure-warn" role="note">
-                Chưa xác định được ID hội thoại ổn định — tự động phát hiện đã tắt để tránh nhầm đoạn chat. Hãy dùng chuột phải &quot;Tạo lịch từ đoạn bôi đen&quot;.
+                Chưa xác định được ID hội thoại ổn định — tự động phát hiện đã tắt để tránh nhầm đoạn chat. Hãy bôi đen tin nhắn rồi chuột phải vùng trống chọn &quot;Tạo lịch từ đoạn bôi đen&quot;.
               </p>
               <button className="zss-btn zss-btn-secondary zss-btn-block" type="button" disabled>Không thể bật tự động theo dõi</button>
             </>

@@ -3,6 +3,7 @@ import type { ContentCalendarSaveReply, ContentPushMessage } from "../content/co
 import { createPrivacySafeLogger, type PrivacySafeLogger } from "../domain/logger.js";
 import { parseExtensionRequest, type ExtensionRequest, type ExtensionResponse } from "../domain/messages.js";
 import { StorageIsolationError } from "../domain/storage-barrier.js";
+import { EMPTY_SELECTION_NOTICE, formatContextMenuNotice } from "./context-menu.js";
 import { ExtractionOrchestrationHandler, type LlmExtractorFactory } from "./extraction-handler.js";
 import { executeOrchestratedDelete, executeOrchestratedSaveOrUpdate } from "./orchestrator-calendar-ops.js";
 import type { ServiceWorkerRuntimeStore } from "./runtime-store.js";
@@ -72,15 +73,23 @@ export class ServiceWorkerOrchestrator {
 
   async handleContextMenuSelection(selectedText: string, tabId: number, referenceTimeISO: string, timezone: string): Promise<ExtensionResponse<unknown>> {
     if (!Number.isInteger(tabId) || tabId < 0) return { ok: false, error: { code: "UNAUTHORIZED_SENDER", message: "Invalid tabId for context menu selection", retryable: false } };
+    if (selectedText.trim().length === 0) {
+      await this.tabMessenger?.sendToTab(tabId, { type: "PUSH_NOTICE", notice: { message: EMPTY_SELECTION_NOTICE, tone: "error" } });
+      return { ok: false, error: { code: "INVALID_PAYLOAD", message: "No selected text found", retryable: false } };
+    }
     const result = await this.extraction.runExtraction({ origin: "context_menu", tabId, chatId: null, rawText: selectedText, referenceTimeISO, timezone });
     if (result.ok && result.data.status === "suggested" && result.data.draft !== undefined && result.data.suggestionId !== undefined) {
       await this.tabMessenger?.sendToTab(tabId, {
         type: "PUSH_SUGGESTION",
         item: {
           suggestionId: result.data.suggestionId, draftRevision: result.data.draftRevision ?? 0, chatId: null, origin: "context_menu",
-          draft: result.data.draft, confidence: result.data.confidence ?? null, status: "suggested", errorMessage: null, fallbackTemplateUrl: null, htmlLink: null
+          draft: result.data.draft, confidence: result.data.confidence ?? null, status: "suggested", errorMessage: null, fallbackTemplateUrl: null, htmlLink: null,
+          ...(result.data.matchMetadata !== undefined ? { matchMetadata: result.data.matchMetadata } : {}),
+          ...(result.data.semanticLifecycle !== undefined ? { semanticLifecycle: result.data.semanticLifecycle } : {})
         }
       });
+    } else {
+      await this.tabMessenger?.sendToTab(tabId, { type: "PUSH_NOTICE", notice: formatContextMenuNotice(result) });
     }
     return result;
   }

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CandidateTargetListSchema, EventMatchMetadataSchema } from "../domain/event-match.js";
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
 import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema } from "../domain/schemas.js";
+import { SemanticEventMetadataSchema } from "../domain/semantic-lifecycle.js";
 import {
   ContentRuntimeController, DEFAULT_AUTOMATIC_DEBOUNCE_MS, type ContentPushMessage, type ContentRuntimeMessenger
 } from "./content-controller.js";
@@ -23,13 +24,18 @@ const QueuedSuggestionItemSchema = z
     htmlLink: z.string().max(2048).nullable(),
     targetEvent: SavedEventTargetSchema.nullable().optional(),
     candidateTargets: CandidateTargetListSchema.nullable().optional(),
-    matchMetadata: EventMatchMetadataSchema.nullable().optional()
+    matchMetadata: EventMatchMetadataSchema.nullable().optional(),
+    semanticLifecycle: SemanticEventMetadataSchema.nullable().optional()
   })
   .strict();
 
 const ContentPushMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("CLEAR_SUGGESTIONS"), chatId: z.string().trim().min(1).max(128).optional() }).strict(),
-  z.object({ type: z.literal("PUSH_SUGGESTION"), item: QueuedSuggestionItemSchema }).strict()
+  z.object({ type: z.literal("PUSH_SUGGESTION"), item: QueuedSuggestionItemSchema }).strict(),
+  z.object({
+    type: z.literal("PUSH_NOTICE"),
+    notice: z.object({ message: z.string().trim().min(1).max(240), tone: z.enum(["info", "error"]) }).strict()
+  }).strict()
 ]);
 
 export function isAllowedZaloOrigin(origin: string): boolean {
@@ -55,6 +61,18 @@ export function isAuthorizedExtensionSender(
 
 export function isActiveChatContextQuery(raw: unknown): boolean {
   return typeof raw === "object" && raw !== null && (raw as { type?: unknown }).type === "GET_ACTIVE_CHAT_CONTEXT";
+}
+
+export function isSelectedTextQuery(raw: unknown): boolean {
+  return typeof raw === "object" && raw !== null && (raw as { type?: unknown }).type === "GET_SELECTED_TEXT";
+}
+
+export function readPageSelectedText(win: Pick<Window, "getSelection"> | null | undefined): string {
+  try {
+    return win?.getSelection?.()?.toString().trim() ?? "";
+  } catch {
+    return "";
+  }
 }
 
 export function parseContentPushMessage(raw: unknown): ContentPushMessage | null {
@@ -97,6 +115,10 @@ function createChromeRuntimeMessenger(): ContentRuntimeMessenger | null {
                 ? { chatId: active.chatId, label: active.label, identityStatus: "verified", source: active.source }
                 : { chatId: null, label: active.label, identityStatus: "unresolved", unresolvedReason: active.unresolvedReason }
           );
+          return false;
+        }
+        if (isSelectedTextQuery(msg)) {
+          sendResponse({ selectedText: readPageSelectedText(window) });
           return false;
         }
         const parsed = parseContentPushMessage(msg);

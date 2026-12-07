@@ -1,5 +1,5 @@
 import type { CompleteEventDraft } from "../domain/schemas.js";
-import { appendCandidateSelectorBanner, appendSemanticStateBadge, buildCardActionRow } from "./card-candidate-dom.js";
+import { appendCandidateSelectorBanner, appendSemanticStateBadge, buildCardActionRow, buildNoticeCardElement } from "./card-candidate-dom.js";
 import {
   appendAmbiguityBanner, appendPendingUpdateBanner, appendSavedEventDiffBanner, appendStatusAndSafeLink, CARD_HOST_ID, CARD_STYLES,
   createCardHeader, createLabeledInput, createSnippetBlock
@@ -36,6 +36,7 @@ export class SuggestionCardController {
   private containerEl: HTMLDivElement | null = null;
   private saveBtnEl: HTMLButtonElement | null = null;
   private updateBtnEl: HTMLButtonElement | null = null;
+  private notice: { readonly message: string; readonly tone: "info" | "error" } | null = null;
 
   constructor(deps: { readonly doc: Document; readonly queue: SuggestionQueueStore; readonly callbacks: SuggestionCardCallbacks; readonly fallbackOffset?: string }) {
     this.doc = deps.doc;
@@ -45,6 +46,8 @@ export class SuggestionCardController {
   }
 
   getShadowRoot(): ShadowRoot | null { return this.shadowRoot; }
+  showNotice(message: string, tone: "info" | "error" = "info"): void { this.notice = { message, tone }; this.render(); }
+  clearNotice(rerender = true): void { if (this.notice === null) return; this.notice = null; if (rerender) this.render(); }
 
   private ensureMounted(): void {
     if (this.hostEl !== null && this.hostEl.isConnected && this.shadowRoot !== null && this.containerEl !== null) return;
@@ -72,6 +75,7 @@ export class SuggestionCardController {
     this.editState.clear();
     this.resolvedAmbiguityKeys.clear();
     this.selectedCandidateIds.clear();
+    this.notice = null;
   }
 
   private ambiguityKey(item: QueuedSuggestionItem): string { return `${item.suggestionId}:${item.draftRevision}`; }
@@ -145,10 +149,12 @@ export class SuggestionCardController {
   render(): void {
     this.pruneStaleEdits();
     const item = this.queue.getActive();
-    if (item === null) { this.containerEl?.replaceChildren(); this.saveBtnEl = null; this.updateBtnEl = null; return; }
+    if (item === null && this.notice === null) { this.containerEl?.replaceChildren(); this.saveBtnEl = null; this.updateBtnEl = null; return; }
     this.ensureMounted();
     if (this.containerEl === null) return;
     this.containerEl.replaceChildren();
+    if (this.notice !== null) this.containerEl.appendChild(buildNoticeCardElement(this.doc, this.notice.message, this.notice.tone, (e) => { if (e.isTrusted === true) this.clearNotice(); }));
+    if (item === null) { this.saveBtnEl = null; this.updateBtnEl = null; return; }
 
     const card = this.doc.createElement("div");
     card.className = "card";

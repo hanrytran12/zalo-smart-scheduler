@@ -125,18 +125,17 @@ export class ContentRuntimeController {
 
   private handlePushMessage(msg: ContentPushMessage): void {
     if (!this.running) return;
+    if (msg.type === "PUSH_NOTICE" && msg.notice !== undefined) { this.card.showNotice(msg.notice.message, msg.notice.tone); return; }
     if (msg.type === "CLEAR_SUGGESTIONS") {
       if (msg.chatId !== undefined) this.queue.clearMatching((i) => i.origin === "automatic" && i.chatId === msg.chatId && i.status !== "saved" && i.status !== "saving");
-      else { this.autoTriggers.clearAll(); this.queue.clearAll(); }
-      this.card.render();
-      return;
+      else { this.autoTriggers.clearAll(); this.queue.clearAll(); this.card.clearNotice(false); }
+      this.card.render(); return;
     }
     if (msg.type === "PUSH_SUGGESTION" && msg.item !== undefined) {
       if (msg.item.origin === "automatic" && msg.item.chatId !== null && msg.item.chatId !== this.adapter.getActiveChatId()) return;
       if (msg.item.status === "saving" || msg.item.status === "saved") this.autoTriggers.markProtected(msg.item.suggestionId);
       else if (msg.item.origin === "automatic") this.autoTriggers.recordSuggestion(msg.item.suggestionId, msg.item.draftRevision, msg.item.chatId, msg.item.draft.sourceSnippet, []);
-      this.queue.enqueue(msg.item);
-      this.card.render();
+      this.card.clearNotice(false); this.queue.enqueue(msg.item); this.card.render();
     }
   }
 

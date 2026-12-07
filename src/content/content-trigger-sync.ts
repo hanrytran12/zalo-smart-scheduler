@@ -8,9 +8,10 @@ import type { QueuedSuggestionItem } from "./suggestion-queue.js";
 import type { MessagesRemovedEvent, NewMessageWindowEvent } from "./dom-message-tracker.js";
 
 export interface ContentPushMessage {
-  readonly type: "PUSH_SUGGESTION" | "CLEAR_SUGGESTIONS";
+  readonly type: "PUSH_SUGGESTION" | "CLEAR_SUGGESTIONS" | "PUSH_NOTICE";
   readonly item?: QueuedSuggestionItem;
   readonly chatId?: string;
+  readonly notice?: { readonly message: string; readonly tone: "info" | "error" };
 }
 
 export interface ContentRuntimeMessenger {

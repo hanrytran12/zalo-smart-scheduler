@@ -1,6 +1,6 @@
 import type { SavedEventTarget } from "../domain/schemas.js";
 import type { SemanticEventState } from "../domain/semantic-lifecycle.js";
-import { createActionButton } from "./card-dom.js";
+import { createActionButton, createCardHeader } from "./card-dom.js";
 import type { QueuedSuggestionItem } from "./suggestion-queue.js";
 
 const SEMANTIC_BADGE_LABELS: Readonly<Record<SemanticEventState, string>> = {
@@ -94,4 +94,28 @@ export function buildCardActionRow(params: {
   const saveBtnEl = createActionButton(doc, "save", item.status === "saved" ? "Đã lưu" : "Lưu Calendar", (e) => onAction("save", e), { primary: true, disabled });
   acts.append(dismissBtn, saveBtnEl);
   return { row: acts, saveBtnEl, updateBtnEl: null };
+}
+
+export function buildNoticeCardElement(
+  doc: Document,
+  message: string,
+  tone: "info" | "error",
+  onClose: (event: MouseEvent) => void
+): HTMLDivElement {
+  const card = doc.createElement("div");
+  card.className = "card";
+  card.setAttribute("data-role", "notice-card");
+  card.appendChild(createCardHeader(doc, "Thông báo", false, () => undefined, () => undefined));
+  const body = doc.createElement("div");
+  body.className = "body";
+  const status = doc.createElement("div");
+  status.className = tone === "error" ? "status status-err" : "status";
+  status.setAttribute("data-role", "notice-message");
+  status.textContent = message;
+  const acts = doc.createElement("div");
+  acts.className = "acts";
+  acts.appendChild(createActionButton(doc, "close-notice", "Đóng", onClose));
+  body.append(status, acts);
+  card.appendChild(body);
+  return card;
 }
