@@ -8,7 +8,3 @@ coverage/
 .vscode/
 build/
 *.tsbuildinfo
-evaluation-report.md
-.harness/lock.json
-.harness/.tmp-*
-.harness/tmp/

@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 import {
   EXTENSION_CSP,
   REQUIRED_HOST_PERMISSIONS,
@@ -144,38 +143,5 @@ describe("initial-setup environment template hygiene", () => {
     expect(contentSource).not.toContain("chrome.storage");
     expect(contentSource).not.toContain("innerHTML");
     expect(contentSource).not.toContain("\r");
-  });
-
-  it("defines an acyclic 8-feature roadmap in feature_list.json", () => {
-    const FeatureCatalogSchema = z.object({
-      features: z.array(z.object({ id: z.string(), dependencies: z.array(z.string()) }))
-    });
-    const raw = FeatureCatalogSchema.parse(
-      JSON.parse(readFileSync(resolve(process.cwd(), "feature_list.json"), "utf8")) as unknown
-    );
-    const idSet = new Set(raw.features.map((f) => f.id));
-
-    expect(raw.features).toHaveLength(8);
-    expect(raw.features[0]?.id).toBe("initial-setup");
-
-    const visited = new Set<string>();
-    const visiting = new Set<string>();
-    const byId = new Map(raw.features.map((f) => [f.id, f.dependencies]));
-    const hasCycle = (id: string): boolean => {
-      if (visiting.has(id)) return true;
-      if (visited.has(id)) return false;
-      visiting.add(id);
-      for (const dep of byId.get(id) ?? []) {
-        expect(idSet.has(dep)).toBe(true);
-        if (hasCycle(dep)) return true;
-      }
-      visiting.delete(id);
-      visited.add(id);
-      return false;
-    };
-
-    for (const feature of raw.features) {
-      expect(hasCycle(feature.id)).toBe(false);
-    }
   });
 });

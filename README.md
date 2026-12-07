@@ -1,6 +1,6 @@
-# Zalo Smart Scheduler (MV3 Chrome Extension, V1)
+# Zalo Smart Scheduler (MV3 Chrome Extension)
 
-Local-first Google Chrome Manifest V3 Extension that detects Vietnamese scheduling intent in opted-in `https://chat.zalo.me` conversations, redacts sensitive secrets locally, extracts structured event drafts via user-supplied Gemini API key (BYOK), and creates user-confirmed Google Calendar events idempotently.
+Local-first Google Chrome Manifest V3 extension that detects Vietnamese scheduling intent in opted-in `https://chat.zalo.me` conversations, redacts sensitive secrets locally, extracts structured event drafts via user-supplied Gemini API key (BYOK), and creates, updates, or deletes user-confirmed Google Calendar events idempotently.
 
 ## Key Architecture & Privacy Guarantees
 - **Pure MV3 Browser Runtime**: Zero backend proxy server, zero Agent Loop / RAG / Multi-Agent frameworks in runtime.
@@ -12,14 +12,18 @@ Local-first Google Chrome Manifest V3 Extension that detects Vietnamese scheduli
 npm ci
 npm run check     # tsc --noEmit (strict: true)
 npm run build     # emits dist/ (SW + classic IIFE content script + Popup/Options)
-npm test          # 100% deterministic offline Vitest suite
-bash init.sh
-bash tools/audit-harness.sh .
+npm test          # 100% deterministic offline Vitest suite & MV3 security audit
 ```
 
 Optional build-time env vars (`.env.example`):
 - `VITE_GOOGLE_OAUTH_CLIENT_ID`: Public Google OAuth 2.0 Chrome Extension client ID (never commit `client_secret`).
 - `VITE_EXTENSION_PUBLIC_KEY`: Optional Base64 manifest public key for a stable unpacked local Extension ID.
+
+## Documentation
+- [Product Specification](docs/PRODUCT.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Reliability & Verification](docs/RELIABILITY.md)
+- [Development Roadmap](docs/ROADMAP.md)
 
 ## Optional Synthetic-Only Live Gemini Evaluation (Manual Opt-In)
 Evaluates only the synthetic 40-case dataset (`eval/golden-vietnamese-synthetic.json`, IDs `syn-*`) against the Gemini API (`p95 < 3,000ms` runtime target; **not** part of default CI; without `GEMINI_API_KEY` it safely outputs `NOT_RUN_MISSING_KEY`):
@@ -35,4 +39,4 @@ Real browser execution and live Google OAuth/Gemini API calls remain `NOT_RUN` i
 4. Open **Options** (full tab): enter BYOK Gemini key (`type="password"`), run **Kiểm tra kết nối Gemini**, review Paid/Unpaid disclosure, and confirm key never renders in plaintext or URL query strings.
 5. Open **Popup**: verify Automatic Detection is **OFF** before consent, grant consent, click **Kết nối Google**, confirm verified status without stored email, and test missing/denied OAuth degradation to a UTC `https://calendar.google.com/calendar/render?action=TEMPLATE` link.
 6. On `https://chat.zalo.me`: opt in one chat, verify historical scroll-up produces `0` suggestions, send a synthetic Vietnamese schedule + OTP message, verify closed Shadow DOM card redacts OTP and edits/saves once; terminate SW in `chrome://service-worker-internals` mid-save and verify boot recovery.
-7. Test Popup **Manual Input** session draft recovery after closing Popup, right-click **Context Menu** fallback on selected text, and all 4 **Xóa dữ liệu cục bộ** scopes / consent revocation.
+7. Test right-click **Context Menu** fallback on selected text, reschedule/cancel confirmation flows (`PATCH`/`DELETE`) on the Zalo suggestion card, and all 4 **Xóa dữ liệu cục bộ** scopes / consent revocation.

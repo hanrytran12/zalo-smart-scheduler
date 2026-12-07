@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  quality-gate:
+    name: Quality Gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install dependencies (lockfile-pinned)
+        run: npm ci
+      - name: Verify pure LF line endings
+        run: >-
+          node -e 'const fs=require("fs"),path=require("path");const exts=new Set([".ts",".tsx",".css",".html",".yml"]);const bad=[];function walk(p){if(!fs.existsSync(p))return;const s=fs.statSync(p);if(s.isDirectory()){for(const e of fs.readdirSync(p))walk(path.join(p,e));}else if(exts.has(path.extname(p))&&fs.readFileSync(p,"utf8").includes("\r")){bad.push(p);}}walk("src");walk("tests");walk(".github/workflows/ci.yml");if(bad.length){console.error("CRLF found:",bad);process.exit(1);}'
+      - name: Type-check
+        run: npm run check
+      - name: Production build
+        run: npm run build
+      - name: Run automated tests and security audit
+        run: npm test
