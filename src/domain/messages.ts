@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CALENDAR_EVENT_ID_RE } from "./event-id.js";
 import { ChatMessageSchema, CompleteEventDraftSchema } from "./schemas.js";
 import { isValidIsoDateTimeWithOffset } from "./temporal.js";
 
@@ -62,6 +63,7 @@ export const CreateCalendarEventRequestSchema = z
     draftRevision: z.number().int().nonnegative(),
     expectedChatId: z.string().trim().min(1).max(128).nullable(),
     saveMode: z.enum(["create_new", "update_existing"]).optional(),
+    targetCalendarEventId: z.string().regex(CALENDAR_EVENT_ID_RE).optional(),
     draft: CompleteEventDraftSchema
   })
   .strict();
@@ -72,7 +74,8 @@ export const DeleteCalendarEventRequestSchema = z
     type: z.literal("DELETE_CALENDAR_EVENT"),
     suggestionId: z.string().trim().min(1).max(128),
     draftRevision: z.number().int().nonnegative(),
-    expectedChatId: z.string().trim().min(1).max(128).nullable()
+    expectedChatId: z.string().trim().min(1).max(128).nullable(),
+    targetCalendarEventId: z.string().regex(CALENDAR_EVENT_ID_RE).optional()
   })
   .strict();
 

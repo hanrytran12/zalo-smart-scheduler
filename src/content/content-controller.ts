@@ -41,7 +41,7 @@ export class ContentRuntimeController {
     this.card = new SuggestionCardController({
       doc: options.doc, queue: this.queue, fallbackOffset: this.fallbackOffset,
       callbacks: {
-        onSave: (p) => { void this.runCalendarMutation(p.suggestionId, { version: 1, type: "CREATE_CALENDAR_EVENT", suggestionId: p.suggestionId, draftRevision: p.draftRevision, expectedChatId: p.expectedChatId, ...(p.saveMode !== undefined ? { saveMode: p.saveMode } : {}), draft: p.draft }); },
+        onSave: (p) => { void this.runCalendarMutation(p.suggestionId, { version: 1, type: "CREATE_CALENDAR_EVENT", suggestionId: p.suggestionId, draftRevision: p.draftRevision, expectedChatId: p.expectedChatId, ...(p.saveMode !== undefined ? { saveMode: p.saveMode } : {}), ...(p.targetCalendarEventId !== undefined ? { targetCalendarEventId: p.targetCalendarEventId } : {}), draft: p.draft }); },
         onDelete: (p) => { void this.runCalendarMutation(p.suggestionId, { version: 1, type: "DELETE_CALENDAR_EVENT", ...p }); },
         onDismiss: (p) => { void this.handleDismiss(p); }
       }
@@ -167,7 +167,7 @@ export class ContentRuntimeController {
     this.queue.enqueue({
       suggestionId: parsed.suggestionId, draftRevision: parsed.draftRevision, chatId: evt.chatId, origin: parsed.origin,
       draft: parsed.draft, confidence: parsed.confidence, status: "suggested", errorMessage: null, fallbackTemplateUrl: null, htmlLink: null,
-      ...(parsed.targetEvent !== undefined ? { targetEvent: parsed.targetEvent } : {})
+      ...(parsed.targetEvent !== undefined ? { targetEvent: parsed.targetEvent } : {}), ...(parsed.candidateTargets !== undefined ? { candidateTargets: parsed.candidateTargets } : {}), ...(parsed.matchMetadata !== undefined ? { matchMetadata: parsed.matchMetadata } : {})
     });
     this.card.render();
   }

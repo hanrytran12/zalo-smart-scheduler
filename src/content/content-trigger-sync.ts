@@ -1,3 +1,4 @@
+import { CandidateTargetListSchema, EventMatchMetadataSchema, type EventMatchMetadata } from "../domain/event-match.js";
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
 import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema, type ChatMessage, type EventDraft, type ExtractionSource, type SavedEventTarget } from "../domain/schemas.js";
 import { normalizeWhitespace, toAsciiVietnamese } from "../prefilter/text-normalize.js";
@@ -36,6 +37,8 @@ export interface ContentExtractionReply {
   readonly draft?: EventDraft;
   readonly confidence?: number | null;
   readonly targetEvent?: SavedEventTarget | null;
+  readonly candidateTargets?: readonly SavedEventTarget[] | null;
+  readonly matchMetadata?: EventMatchMetadata | null;
 }
 
 export interface ContentCalendarSaveReply {
@@ -148,7 +151,7 @@ export function formatReferenceTimeIso(nowMs: number, offset: string): string {
 export function parseValidSuggestionReply(
   response: ExtensionResponse<ContentExtractionReply>,
   expectedChatId: string
-): { readonly suggestionId: string; readonly draftRevision: number; readonly origin: ExtractionSource; readonly draft: EventDraft; readonly confidence: number | null; readonly targetEvent?: SavedEventTarget } | null {
+): { readonly suggestionId: string; readonly draftRevision: number; readonly origin: ExtractionSource; readonly draft: EventDraft; readonly confidence: number | null; readonly targetEvent?: SavedEventTarget; readonly candidateTargets?: readonly SavedEventTarget[]; readonly matchMetadata?: EventMatchMetadata } | null {
   if (!response.ok || response.data.status !== "suggested" || typeof response.data.suggestionId !== "string" || response.data.suggestionId.trim().length === 0) return null;
   if (response.data.chatId !== undefined && response.data.chatId !== null && response.data.chatId !== expectedChatId) return null;
   const parsedDraft = EventDraftSchema.safeParse(response.data.draft);
@@ -159,13 +162,24 @@ export function parseValidSuggestionReply(
     if (!parsedTarget.success) return null;
     targetEvent = parsedTarget.data;
   }
+  let candidateTargets: readonly SavedEventTarget[] | undefined;
+  if (response.data.candidateTargets !== undefined && response.data.candidateTargets !== null) {
+    const parsedCands = CandidateTargetListSchema.safeParse(response.data.candidateTargets);
+    if (!parsedCands.success) return null;
+    candidateTargets = parsedCands.data;
+  }
+  const parsedMeta = response.data.matchMetadata !== undefined && response.data.matchMetadata !== null
+    ? EventMatchMetadataSchema.safeParse(response.data.matchMetadata) : null;
+  if (parsedMeta !== null && !parsedMeta.success) return null;
   const parsedOrigin = response.data.origin !== undefined ? ExtractionSourceSchema.safeParse(response.data.origin) : null;
   const rev = typeof response.data.draftRevision === "number" && Number.isInteger(response.data.draftRevision) && response.data.draftRevision >= 0 ? response.data.draftRevision : 0;
   return {
     suggestionId: response.data.suggestionId, draftRevision: rev,
     origin: parsedOrigin?.success ? parsedOrigin.data : "automatic", draft: parsedDraft.data,
     confidence: typeof response.data.confidence === "number" ? response.data.confidence : null,
-    ...(targetEvent !== undefined ? { targetEvent } : {})
+    ...(targetEvent !== undefined ? { targetEvent } : {}),
+    ...(candidateTargets !== undefined ? { candidateTargets } : {}),
+    ...(parsedMeta?.success ? { matchMetadata: parsedMeta.data } : {})
   };
 }
 

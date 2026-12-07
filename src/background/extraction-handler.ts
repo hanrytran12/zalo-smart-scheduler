@@ -7,7 +7,7 @@ import type { ExtensionResponse } from "../domain/messages.js";
 import type { ChatMessage, ExtractionSource } from "../domain/schemas.js";
 import { DEFAULT_CONFIDENCE_THRESHOLD, type ExtractionRateLimiter, type LlmExtractor } from "../llm/extractor-port.js";
 import { prepareAutomaticExtraction, prepareContextMenuExtraction, prepareManualExtraction } from "../prefilter/pipeline.js";
-import { consolidateAutomaticDraft, detectCancelSavedEvent, reviseSuggestedRecord } from "./extraction-consolidator.js";
+import { resolveExtractionConsolidation, reviseSuggestedRecord } from "./extraction-consolidator.js";
 import type { ServiceWorkerRuntimeStore } from "./runtime-store.js";
 
 export const SHARED_RATE_LIMIT_MAX_ATTEMPTS = 10;
@@ -65,17 +65,10 @@ export class ExtractionOrchestrationHandler {
     };
   }
 
-  abortAllInFlight(): void {
-    for (const flight of this.activeFlights) flight.controller.abort();
-    this.activeFlights.clear();
-  }
-
+  abortAllInFlight(): void { for (const f of this.activeFlights) f.controller.abort(); this.activeFlights.clear(); }
   abortAutomaticFlights(chatId?: string): void {
-    for (const flight of [...this.activeFlights]) {
-      if (flight.origin === "automatic" && (chatId === undefined || flight.chatId === chatId)) {
-        flight.controller.abort();
-        this.activeFlights.delete(flight);
-      }
+    for (const f of [...this.activeFlights]) {
+      if (f.origin === "automatic" && (chatId === undefined || f.chatId === chatId)) { f.controller.abort(); this.activeFlights.delete(f); }
     }
   }
 
@@ -167,28 +160,30 @@ export class ExtractionOrchestrationHandler {
       }
       const focusTexts = redactedMessages.slice(effectiveFocusIdx ?? 0).map((m) => m.text);
       const isNoEvent = result.status === "not_found" || result.belowThreshold || result.draft === null;
+      const modelConfidence = isNoEvent ? null : result.confidence;
       const existingRecords = input.origin === "automatic" && input.chatId !== null ? await this.store.listSuggestionsForChat(input.chatId, input.tabId) : [];
-      const cancelHit = isNoEvent && input.origin === "automatic" && input.chatId !== null ? detectCancelSavedEvent({ existingChatRecords: existingRecords, focusTexts }) : null;
-      const resolved = isNoEvent
-        ? (cancelHit !== null ? ({ action: "cancel_saved_event", targetEvent: cancelHit.targetEvent, draft: cancelHit.draft } as const) : ({ action: "drop_saved_repeat" } as const))
-        : (input.origin === "automatic" && input.chatId !== null ? consolidateAutomaticDraft({ incomingDraft: result.draft, existingChatRecords: existingRecords, focusTexts }) : ({ action: "create_new", draft: result.draft } as const));
-      const conf = isNoEvent ? 0.95 : result.confidence;
+      const resolved = resolveExtractionConsolidation({
+        origin: input.origin, chatId: input.chatId, incomingDraft: isNoEvent ? null : result.draft,
+        modelConfidence, existingChatRecords: existingRecords, focusTexts
+      });
       if (resolved.action === "drop_saved_repeat") {
-        await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: result.confidence }, this.nowMs()), requireChatId);
+        await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: modelConfidence }, this.nowMs()), requireChatId);
         return { ok: true, data: { status: "not_found" } };
       }
       let committedRec: SuggestionRecord;
       if (resolved.action === "revise_existing") {
-        committedRec = reviseSuggestedRecord(resolved.target, { draft: resolved.draft, confidence: conf, fingerprint }, this.nowMs());
-        await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: result.confidence }, this.nowMs()), requireChatId);
+        committedRec = reviseSuggestedRecord(resolved.target, { draft: resolved.draft, confidence: modelConfidence, fingerprint, matchMetadata: resolved.matchMetadata }, this.nowMs());
+        await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: modelConfidence }, this.nowMs()), requireChatId);
       } else {
         const targetEvent = resolved.action === "update_saved_event" || resolved.action === "cancel_saved_event" ? resolved.targetEvent : undefined;
-        committedRec = transitionSuggestionRecord(extracting, "Suggested", { draft: resolved.draft, confidence: conf, ...(targetEvent !== undefined ? { targetEvent } : {}) }, this.nowMs());
+        const candidateTargets = resolved.action === "ambiguous_update_saved_event" || resolved.action === "ambiguous_cancel_saved_event" ? resolved.candidateTargets : undefined;
+        committedRec = transitionSuggestionRecord(extracting, "Suggested", {
+          draft: resolved.draft, confidence: modelConfidence, matchMetadata: resolved.matchMetadata,
+          ...(targetEvent !== undefined ? { targetEvent } : {}), ...(candidateTargets !== undefined ? { candidateTargets } : {})
+        }, this.nowMs());
       }
       if (!(await this.store.commitSuggestionIfAuthorized(startGeneration, committedRec, requireChatId)).committed) return { ok: true, data: { status: "skipped" } };
-      return { ok: true, data: { status: "suggested", suggestionId: committedRec.suggestionId, draftRevision: committedRec.draftRevision, chatId: committedRec.chatId, origin: committedRec.origin, draft: resolved.draft, confidence: conf, ...(committedRec.targetEvent !== undefined ? { targetEvent: committedRec.targetEvent } : {}) } };
-    } finally {
-      this.activeFlights.delete(flight);
-    }
+      return { ok: true, data: { status: "suggested", suggestionId: committedRec.suggestionId, draftRevision: committedRec.draftRevision, chatId: committedRec.chatId, origin: committedRec.origin, draft: resolved.draft, confidence: modelConfidence, ...(committedRec.targetEvent !== undefined ? { targetEvent: committedRec.targetEvent } : {}), ...(committedRec.candidateTargets !== undefined ? { candidateTargets: committedRec.candidateTargets } : {}), ...(committedRec.matchMetadata !== undefined ? { matchMetadata: committedRec.matchMetadata } : {}) } };
+    } finally { this.activeFlights.delete(flight); }
   }
 }

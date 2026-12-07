@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CandidateTargetListSchema, EventMatchMetadataSchema } from "../domain/event-match.js";
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
 import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema } from "../domain/schemas.js";
 import {
@@ -20,7 +21,9 @@ const QueuedSuggestionItemSchema = z
     errorMessage: z.string().max(240).nullable(),
     fallbackTemplateUrl: z.string().max(2048).nullable(),
     htmlLink: z.string().max(2048).nullable(),
-    targetEvent: SavedEventTargetSchema.nullable().optional()
+    targetEvent: SavedEventTargetSchema.nullable().optional(),
+    candidateTargets: CandidateTargetListSchema.nullable().optional(),
+    matchMetadata: EventMatchMetadataSchema.nullable().optional()
   })
   .strict();
 

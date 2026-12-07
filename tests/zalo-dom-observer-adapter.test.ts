@@ -175,7 +175,7 @@ describe("zalo-dom-observer: ZaloDomAdapter suppression, stable IDs, and chat-sw
   });
 
   it("keeps all src/content modules free of chrome.storage and innerHTML/outerHTML/insertAdjacentHTML", () => {
-    const files = ["conversation-resolver.ts", "dom-selectors.ts", "zalo-dom-adapter.ts", "suggestion-queue.ts", "card-dom.ts", "suggestion-card.ts", "content-controller.ts", "content-entry.ts"];
+    const files = ["conversation-resolver.ts", "dom-selectors.ts", "zalo-dom-adapter.ts", "suggestion-queue.ts", "card-candidate-dom.ts", "card-dom.ts", "suggestion-card.ts", "content-controller.ts", "content-entry.ts"];
     for (const file of files) {
       const src = readFileSync(resolve(process.cwd(), "src/content", file), "utf8");
       expect(src).not.toContain("chrome.storage");

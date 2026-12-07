@@ -8,7 +8,7 @@
 |----|------|----------|--------------|--------|
 | `F09` | Harness Removal & Repository Cleanup | P0 | — | Completed |
 | `F11` | Stable Conversation Identity | P0 | `F09` | Completed |
-| `F12` | Safe Event Matching | P0 | `F11` | Pending |
+| `F12` | Safe Event Matching | P0 | `F11` | Completed |
 | `F13` | Calendar Mutation Reliability | P0 | `F12` | Pending |
 
 ## Phase 2 — AI Quality & Intelligence

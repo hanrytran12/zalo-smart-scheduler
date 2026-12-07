@@ -1,7 +1,8 @@
 import type { CompleteEventDraft } from "../domain/schemas.js";
+import { appendCandidateSelectorBanner, buildCardActionRow } from "./card-candidate-dom.js";
 import {
   appendAmbiguityBanner, appendPendingUpdateBanner, appendSavedEventDiffBanner, appendStatusAndSafeLink, CARD_HOST_ID, CARD_STYLES,
-  createActionButton, createCardHeader, createLabeledInput, createSnippetBlock
+  createCardHeader, createLabeledInput, createSnippetBlock
 } from "./card-dom.js";
 import { CardEditStateStore } from "./card-edit-state.js";
 import { buildCompleteDraftFromEdits, type DraftEditValues, type QueuedSuggestionItem, type SuggestionQueueStore } from "./suggestion-queue.js";
@@ -15,8 +16,9 @@ export interface SuggestionCardCallbacks {
     readonly expectedChatId: string | null;
     readonly draft: CompleteEventDraft;
     readonly saveMode?: "create_new" | "update_existing";
+    readonly targetCalendarEventId?: string;
   }) => void;
-  readonly onDelete?: (payload: { readonly suggestionId: string; readonly draftRevision: number; readonly expectedChatId: string | null }) => void;
+  readonly onDelete?: (payload: { readonly suggestionId: string; readonly draftRevision: number; readonly expectedChatId: string | null; readonly targetCalendarEventId?: string }) => void;
   readonly onDismiss: (payload: { readonly suggestionId: string; readonly draftRevision: number }) => void;
 }
 
@@ -27,6 +29,7 @@ export class SuggestionCardController {
   private readonly fallbackOffset: string | undefined;
   private readonly editState = new CardEditStateStore();
   private readonly resolvedAmbiguityKeys = new Set<string>();
+  private readonly selectedCandidateIds = new Map<string, string>();
 
   private hostEl: HTMLDivElement | null = null;
   private shadowRoot: ShadowRoot | null = null;
@@ -68,15 +71,33 @@ export class SuggestionCardController {
     this.hostEl = null;
     this.editState.clear();
     this.resolvedAmbiguityKeys.clear();
+    this.selectedCandidateIds.clear();
   }
 
   private ambiguityKey(item: QueuedSuggestionItem): string { return `${item.suggestionId}:${item.draftRevision}`; }
 
   private pruneStaleEdits(): void {
     const all = this.queue.getAll();
-    this.editState.prune(new Set(all.map((x) => x.suggestionId)));
+    const activeIds = new Set(all.map((x) => x.suggestionId));
+    this.editState.prune(activeIds);
+    for (const id of this.selectedCandidateIds.keys()) if (!activeIds.has(id)) this.selectedCandidateIds.delete(id);
     const activeAmb = new Set(all.map((x) => this.ambiguityKey(x)));
     for (const key of this.resolvedAmbiguityKeys) if (!activeAmb.has(key)) this.resolvedAmbiguityKeys.delete(key);
+  }
+
+  private resolveSelectedTarget(item: QueuedSuggestionItem) {
+    if (item.targetEvent !== undefined && item.targetEvent !== null) return item.targetEvent;
+    const sel = this.selectedCandidateIds.get(item.suggestionId);
+    return sel !== undefined ? item.candidateTargets?.find((c) => c.calendarEventId === sel) ?? null : null;
+  }
+
+  selectCandidate(calendarEventId: string, event: Pick<Event, "isTrusted">): boolean {
+    if (event.isTrusted !== true) return false;
+    const item = this.queue.getActive();
+    if (item === null || !item.candidateTargets?.some((c) => c.calendarEventId === calendarEventId)) return false;
+    this.selectedCandidateIds.set(item.suggestionId, calendarEventId);
+    this.render();
+    return true;
   }
 
   private requiresAmbiguityResolution(item: QueuedSuggestionItem): boolean {
@@ -102,23 +123,22 @@ export class SuggestionCardController {
     if (action === "confirm-ambiguity") { this.resolvedAmbiguityKeys.add(this.ambiguityKey(item)); this.render(); return true; }
     if (action === "apply-update") { if (!this.editState.applyPending(item.suggestionId)) return false; this.render(); return true; }
     if (action === "dismiss") {
-      this.editState.delete(item.suggestionId);
-      this.resolvedAmbiguityKeys.delete(this.ambiguityKey(item));
-      this.callbacks.onDismiss({ suggestionId: item.suggestionId, draftRevision: item.draftRevision });
-      return true;
+      this.editState.delete(item.suggestionId); this.resolvedAmbiguityKeys.delete(this.ambiguityKey(item)); this.selectedCandidateIds.delete(item.suggestionId);
+      this.callbacks.onDismiss({ suggestionId: item.suggestionId, draftRevision: item.draftRevision }); return true;
     }
+    const selectedTarget = this.resolveSelectedTarget(item);
     if (action === "delete-existing") {
-      if (item.targetEvent?.mode !== "cancel" || item.status === "saving" || item.status === "saved") return false;
-      this.callbacks.onDelete?.({ suggestionId: item.suggestionId, draftRevision: item.draftRevision, expectedChatId: item.chatId });
-      return true;
+      if (selectedTarget?.mode !== "cancel" || item.status === "saving" || item.status === "saved") return false;
+      this.callbacks.onDelete?.({ suggestionId: item.suggestionId, draftRevision: item.draftRevision, expectedChatId: item.chatId, targetCalendarEventId: selectedTarget.calendarEventId }); return true;
     }
-    if (action === "update-existing" && item.targetEvent?.mode !== "update") return false;
+    if (action === "update-existing" && selectedTarget?.mode !== "update") return false;
     const edits = this.editState.syncAndGet(item).values;
     if (this.isSaveDisabled(item, edits)) return false;
     const assembled = buildCompleteDraftFromEdits(item.draft, edits, this.fallbackOffset);
     if (!assembled.ok) return false;
-    const saveMode = action === "update-existing" ? "update_existing" : item.targetEvent?.mode === "update" ? "create_new" : undefined;
-    this.callbacks.onSave({ suggestionId: item.suggestionId, draftRevision: item.draftRevision, expectedChatId: item.chatId, draft: assembled.draft, ...(saveMode !== undefined ? { saveMode } : {}) });
+    const inUpdateFlow = item.targetEvent?.mode === "update" || item.candidateTargets?.[0]?.mode === "update";
+    const saveMode = action === "update-existing" ? "update_existing" : inUpdateFlow ? "create_new" : undefined;
+    this.callbacks.onSave({ suggestionId: item.suggestionId, draftRevision: item.draftRevision, expectedChatId: item.chatId, draft: assembled.draft, ...(saveMode !== undefined ? { saveMode } : {}), ...(action === "update-existing" && selectedTarget !== null ? { targetCalendarEventId: selectedTarget.calendarEventId } : {}) });
     return true;
   }
 
@@ -139,8 +159,12 @@ export class SuggestionCardController {
     body.className = "body";
     const entry = this.editState.syncAndGet(item);
     const showConfirm = this.requiresAmbiguityResolution(item) && buildCompleteDraftFromEdits(item.draft, entry.values, this.fallbackOffset).ok;
+    const selectedTarget = this.resolveSelectedTarget(item);
+    const candidateMode = item.targetEvent?.mode ?? item.candidateTargets?.[0]?.mode ?? null;
     appendAmbiguityBanner(this.doc, body, item, showConfirm, (e) => { this.handleUserAction("confirm-ambiguity", e); });
-    appendSavedEventDiffBanner(this.doc, body, item.targetEvent ?? null);
+    if (item.targetEvent == null && item.candidateTargets && item.candidateTargets.length >= 2) {
+      appendCandidateSelectorBanner(this.doc, body, item.candidateTargets, selectedTarget?.calendarEventId ?? null, (id, e) => { this.selectCandidate(id, e); });
+    } else appendSavedEventDiffBanner(this.doc, body, item.targetEvent ?? null);
     appendPendingUpdateBanner(this.doc, body, entry.hasUpdateConflict, (e) => { this.handleUserAction("apply-update", e); });
 
     const makeField = (key: keyof DraftEditValues, label: string, type: string): HTMLDivElement =>
@@ -149,7 +173,7 @@ export class SuggestionCardController {
         if (item.draft.status === "ambiguous" && (key === "startTime" || key === "endTime" || key === "date" || key === "title")) this.resolvedAmbiguityKeys.add(this.ambiguityKey(item));
         const locked = this.isSaveDisabled(item, next);
         if (this.saveBtnEl !== null) this.saveBtnEl.disabled = locked;
-        if (this.updateBtnEl !== null) this.updateBtnEl.disabled = locked;
+        if (this.updateBtnEl !== null) this.updateBtnEl.disabled = locked || selectedTarget?.mode !== "update";
       });
     const timeRow = this.doc.createElement("div");
     timeRow.className = "row";
@@ -158,25 +182,8 @@ export class SuggestionCardController {
     body.appendChild(createSnippetBlock(this.doc, item.draft.sourceSnippet));
     appendStatusAndSafeLink(this.doc, body, item);
 
-    const acts = this.doc.createElement("div");
-    acts.className = "acts";
-    const dismissBtn = createActionButton(this.doc, "dismiss", "Bỏ qua", (e) => { this.handleUserAction("dismiss", e); });
-    const disabled = this.isSaveDisabled(item, entry.values);
-    if (item.targetEvent?.mode === "cancel") {
-      this.saveBtnEl = null; this.updateBtnEl = null;
-      const delBtn = createActionButton(this.doc, "delete-existing", item.status === "saved" ? "Đã xóa" : "Xóa lịch cũ", (e) => { this.handleUserAction("delete-existing", e); }, { danger: true, disabled: item.status === "saving" || item.status === "saved" });
-      acts.append(dismissBtn, delBtn);
-    } else if (item.targetEvent?.mode === "update") {
-      this.saveBtnEl = createActionButton(this.doc, "save", "Tạo lịch mới", (e) => { this.handleUserAction("save", e); }, { disabled });
-      this.updateBtnEl = createActionButton(this.doc, "update-existing", item.status === "saved" ? "Đã cập nhật" : "Cập nhật lịch cũ", (e) => { this.handleUserAction("update-existing", e); }, { primary: true, disabled });
-      acts.append(dismissBtn, this.saveBtnEl, this.updateBtnEl);
-    } else {
-      this.updateBtnEl = null;
-      this.saveBtnEl = createActionButton(this.doc, "save", item.status === "saved" ? "Đã lưu" : "Lưu Calendar", (e) => { this.handleUserAction("save", e); }, { primary: true, disabled });
-      acts.append(dismissBtn, this.saveBtnEl);
-    }
-    body.appendChild(acts);
-    card.appendChild(body);
-    this.containerEl.appendChild(card);
+    const built = buildCardActionRow({ doc: this.doc, item, candidateMode, selectedTarget, disabled: this.isSaveDisabled(item, entry.values), onAction: (action, e) => { this.handleUserAction(action, e); } });
+    this.saveBtnEl = built.saveBtnEl; this.updateBtnEl = built.updateBtnEl;
+    body.appendChild(built.row); card.appendChild(body); this.containerEl.appendChild(card);
   }
 }

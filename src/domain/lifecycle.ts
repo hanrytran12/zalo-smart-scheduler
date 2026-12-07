@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isAllowedCalendarLinkUrl } from "./endpoint-allowlist.js";
 import { CALENDAR_EVENT_ID_RE } from "./event-id.js";
+import { CandidateTargetListSchema, EventMatchMetadataSchema } from "./event-match.js";
 import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema } from "./schemas.js";
 
 const SafeCalendarLinkSchema = z
@@ -72,6 +73,8 @@ export const SuggestionRecordSchema = z
     calendarEventId: ValidCalendarEventIdSchema.nullable(),
     htmlLink: SafeCalendarLinkSchema.nullable(),
     targetEvent: SavedEventTargetSchema.optional(),
+    candidateTargets: CandidateTargetListSchema.optional(),
+    matchMetadata: EventMatchMetadataSchema.optional(),
     createdAt: z.number().int().nonnegative(),
     updatedAt: z.number().int().nonnegative()
   })
@@ -105,6 +108,8 @@ export interface SuggestionTransitionPatch {
   readonly calendarEventId?: string | null;
   readonly htmlLink?: string | null;
   readonly targetEvent?: SuggestionRecord["targetEvent"];
+  readonly candidateTargets?: SuggestionRecord["candidateTargets"];
+  readonly matchMetadata?: SuggestionRecord["matchMetadata"];
   readonly incrementRevision?: boolean;
 }
 
@@ -144,6 +149,8 @@ export function transitionSuggestionRecord(
     throw new Error("ERR_MISSING_DRAFT: Transition to Suggested requires a non-null EventDraft");
   }
   const nextTarget = patch.targetEvent !== undefined ? patch.targetEvent : record.targetEvent;
+  const nextCandidates = patch.candidateTargets !== undefined ? patch.candidateTargets : record.candidateTargets;
+  const nextMatchMeta = patch.matchMetadata !== undefined ? patch.matchMetadata : record.matchMetadata;
   return SuggestionRecordSchema.parse({
     ...record,
     state: nextState,
@@ -154,6 +161,8 @@ export function transitionSuggestionRecord(
     calendarEventId: patch.calendarEventId !== undefined ? patch.calendarEventId : record.calendarEventId,
     htmlLink: patch.htmlLink !== undefined ? patch.htmlLink : record.htmlLink,
     ...(nextTarget !== undefined ? { targetEvent: nextTarget } : {}),
+    ...(nextCandidates !== undefined ? { candidateTargets: nextCandidates } : {}),
+    ...(nextMatchMeta !== undefined ? { matchMetadata: nextMatchMeta } : {}),
     updatedAt: nowMs
   });
 }

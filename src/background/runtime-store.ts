@@ -1,6 +1,7 @@
 import { AuthSessionRecordSchema, isVerifiedAccountBinding, type AuthSessionRecord } from "../domain/account-binding.js";
 import { isTrustworthyConversationId, sanitizeWatchedChatsMap } from "../domain/conversation-identity.js";
-import { assertConfirmationAuthorized, SuggestionRecordSchema, transitionSuggestionRecord, type ConfirmationAuthContext, type SuggestionRecord } from "../domain/lifecycle.js";
+import { resolveAuthorizedEventTarget } from "../domain/event-match.js";
+import { assertConfirmationAuthorized, SuggestionRecordSchema, transitionSuggestionRecord, type SuggestionRecord } from "../domain/lifecycle.js";
 import { PublicExtensionStatusSchema, type PublicExtensionStatus } from "../domain/messages.js";
 import { MSG_DEDUPE_TTL_MS, pruneMessageDedupeEntries, upsertBoundedSuggestionQueue } from "../domain/retention.js";
 import type { KeyValueStorageArea } from "../domain/storage-adapter.js";
@@ -18,13 +19,7 @@ import {
   invalidateLegacyWatchedChatsInStorage, reapStaleExtractingInSession, type ClearDataScope, type ScopedWipeResult
 } from "./scoped-wipe.js";
 
-export interface RuntimeStoreDeps {
-  readonly local: KeyValueStorageArea;
-  readonly session: KeyValueStorageArea;
-  readonly barrier: TrustedStorageBarrier;
-  readonly locks: OrderedLockCoordinator;
-  readonly nowMs?: () => number;
-}
+export interface RuntimeStoreDeps { readonly local: KeyValueStorageArea; readonly session: KeyValueStorageArea; readonly barrier: TrustedStorageBarrier; readonly locks: OrderedLockCoordinator; readonly nowMs?: () => number; }
 export type ClaimSavingOutcome =
   | { readonly ok: true; readonly startGeneration: number; readonly savingRecord: SuggestionRecord }
   | { readonly ok: false; readonly code: "UNAUTHORIZED_SENDER" | "CONFLICT_OR_STALE"; readonly message: string };
@@ -133,7 +128,10 @@ export class ServiceWorkerRuntimeStore {
     });
   }
 
-  async claimSuggestionForSaving(suggestionId: string, senderKind: "extension_page" | "zalo_content", senderTabId: number | null, expectedChatId: string | null, draftRevision: number): Promise<ClaimSavingOutcome> {
+  async claimSuggestionForSaving(
+    suggestionId: string, senderKind: "extension_page" | "zalo_content", senderTabId: number | null, expectedChatId: string | null, draftRevision: number,
+    targetSpec?: { readonly requiredMode: "update" | "cancel"; readonly targetCalendarEventId?: string }
+  ): Promise<ClaimSavingOutcome> {
     return this.locks.withLock(LOCK_NAMES.L2_SETTINGS_CONSENT, async (ctx) => {
       const consent = await this.readConsentUnlocked();
       if (!consent.granted) return { ok: false, code: "CONFLICT_OR_STALE", message: "Consent required before saving event" };
@@ -143,9 +141,9 @@ export class ServiceWorkerRuntimeStore {
         const record = queue.items.find((x) => x.suggestionId === suggestionId);
         if (record === undefined) return { ok: false, code: "CONFLICT_OR_STALE", message: "Suggestion not found or expired" };
         if (record.origin === "manual_input" && senderTabId !== null) return { ok: false, code: "UNAUTHORIZED_SENDER", message: "Content script cannot confirm manual_input suggestion" };
-        const authCtx: ConfirmationAuthContext = { origin: senderKind === "extension_page" ? "manual_input" : record.origin, tabId: senderTabId, chatId: expectedChatId, draftRevision };
-        try { assertConfirmationAuthorized(record, authCtx); }
+        try { assertConfirmationAuthorized(record, { origin: senderKind === "extension_page" ? "manual_input" : record.origin, tabId: senderTabId, chatId: expectedChatId, draftRevision }); }
         catch { return { ok: false, code: "CONFLICT_OR_STALE", message: "Confirmation authorization failed (stale, replayed, or cross-tab)" }; }
+        if (targetSpec !== undefined && resolveAuthorizedEventTarget(record, targetSpec.requiredMode, targetSpec.targetCalendarEventId) === null) return { ok: false, code: "CONFLICT_OR_STALE", message: "Suggestion is not bound to an authorized target event" };
         const savingRecord = transitionSuggestionRecord(record, "Saving", {}, this.nowMs());
         await this.session.set({ [STORAGE_KEYS.SUGGESTIONS]: { schemaVersion: "1.0.0", items: upsertBoundedSuggestionQueue(queue.items, savingRecord) } });
         return { ok: true, startGeneration: consent.wipeGeneration, savingRecord };

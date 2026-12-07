@@ -18,6 +18,7 @@ export const CARD_STYLES = [
   ".upd{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:8px 10px;border-radius:8px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}",
   ".upd button{flex-shrink:0;border:1px solid #60a5fa;background:#fff;color:#1d4ed8;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer}",
   ".diff{background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;padding:7px 9px;border-radius:8px;font-size:11.5px;line-height:1.4}",
+  ".cand{background:#fff7ed;color:#9a3412;border:1px solid #fdba74;padding:8px 9px;border-radius:8px;font-size:11.5px;display:flex;flex-direction:column;gap:6px}.cand-list{display:flex;flex-direction:column;gap:4px}.cand-btn{text-align:left;border:1px solid #cbd5e1;background:#fff;color:#0f172a;border-radius:7px;padding:5px 8px;font-size:11.5px;cursor:pointer}.cand-btn.is-selected{border-color:#0068ff;background:#eff6ff;color:#0047b3;font-weight:600}",
   ".fld{display:flex;flex-direction:column;gap:4px}.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}",
   "label{font-size:11.5px;font-weight:600;color:#475569}",
   "input{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;border-radius:8px;padding:7px 9px;font-size:12.5px;font-family:inherit;transition:border-color 140ms,box-shadow 140ms,background-color 140ms}",
