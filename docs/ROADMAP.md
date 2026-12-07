@@ -23,7 +23,7 @@
 
 | ID | Task | Priority | Dependencies | Status |
 |----|------|----------|--------------|--------|
-| `F17` | Message Ingestion Coverage Research *(research-only)* | P1 | `F11` | Pending |
+| `F17` | Message Ingestion Coverage Research *(research-only)* | P1 | `F11` | Completed |
 
 ## Future Backlog (Not Scheduled)
 

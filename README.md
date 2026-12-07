@@ -24,6 +24,7 @@ Optional build-time env vars (`.env.example`):
 - [Architecture](docs/ARCHITECTURE.md)
 - [Reliability & Verification](docs/RELIABILITY.md)
 - [AI Evaluation & Benchmark](docs/EVALUATION.md)
+- [Message Ingestion Coverage Research](docs/RESEARCH-MESSAGE-INGESTION.md)
 - [Development Roadmap](docs/ROADMAP.md)
 
 ## Optional Synthetic-Only Live Gemini Evaluation (Manual Opt-In)
