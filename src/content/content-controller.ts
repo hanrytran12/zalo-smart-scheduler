@@ -166,7 +166,7 @@ export class ContentRuntimeController {
     this.queue.enqueue({
       suggestionId: parsed.suggestionId, draftRevision: parsed.draftRevision, chatId: evt.chatId, origin: parsed.origin,
       draft: parsed.draft, confidence: parsed.confidence, status: "suggested", errorMessage: null, fallbackTemplateUrl: null, htmlLink: null,
-      ...(parsed.targetEvent !== undefined ? { targetEvent: parsed.targetEvent } : {}), ...(parsed.candidateTargets !== undefined ? { candidateTargets: parsed.candidateTargets } : {}), ...(parsed.matchMetadata !== undefined ? { matchMetadata: parsed.matchMetadata } : {})
+      ...(parsed.targetEvent !== undefined ? { targetEvent: parsed.targetEvent } : {}), ...(parsed.candidateTargets !== undefined ? { candidateTargets: parsed.candidateTargets } : {}), ...(parsed.matchMetadata !== undefined ? { matchMetadata: parsed.matchMetadata } : {}), ...(parsed.semanticLifecycle !== undefined ? { semanticLifecycle: parsed.semanticLifecycle } : {})
     });
     this.card.render();
   }

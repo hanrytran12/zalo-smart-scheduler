@@ -3,17 +3,19 @@ import { safeSliceUtf16 } from "../prefilter/text-normalize.js";
 import type { ExtractionRequest } from "./extractor-port.js";
 
 export const EXTRACTOR_PROMPT_ID = "zss-vn-event-extractor";
-export const EXTRACTOR_PROMPT_VERSION = "1.0.0";
+export const EXTRACTOR_PROMPT_VERSION = "1.1.0";
 
 const MAX_REPAIR_OUTPUT_SNIPPET = 800;
 
 export const GEMINI_RESPONSE_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["status", "confidence", "missingFields", "ambiguityNote", "event"],
+  required: ["status", "confidence", "intentAction", "semanticState", "missingFields", "ambiguityNote", "event"],
   properties: {
     status: { type: "string", enum: ["found", "ambiguous", "not_found"] },
     confidence: { type: "number", minimum: 0, maximum: 1 },
+    intentAction: { type: "string", enum: ["CREATE", "UPDATE", "CANCEL", "NO_ACTION"] },
+    semanticState: { type: "string", enum: ["Tentative", "Confirmed", "Rescheduled", "Cancelled"] },
     missingFields: {
       type: "array",
       maxItems: 5,
@@ -64,7 +66,8 @@ export function buildExtractionSystemInstruction(): string {
     "5b. If messages only ask an open scheduling question without proposing a clock time (e.g. 'Mai họp mấy giờ?', 'Khi nào họp team?', 'Hôm nào gặp?'), set status='not_found', missingFields=[], event=null.",
     "6. For found/ambiguous events, copy sourceSnippet verbatim from the provided messages.",
     "7. When <prior_context> and <new_messages> sections are provided, use <prior_context> strictly as reference and extract or revise ONLY events discussed, confirmed, or updated in <new_messages>; never re-extract unrelated prior events.",
-    "8. When <active_event_memory> is provided, use that compact per-chat state strictly to resolve terse follow-ups or identify an existing target event without fabricating unmentioned events."
+    "8. When <active_event_memory> is provided, use that compact per-chat state strictly to resolve terse follow-ups or identify an existing target event without fabricating unmentioned events.",
+    "9. Classify intentAction ('CREATE' | 'UPDATE' | 'CANCEL' | 'NO_ACTION') and semanticState ('Tentative' for proposals/questions/unresolved negotiations, 'Confirmed' for explicit bookings, 'Rescheduled' for confirmed schedule changes, 'Cancelled' for confirmed cancellations)."
   ].join("\n");
 }
 

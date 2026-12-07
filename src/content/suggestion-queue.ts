@@ -1,6 +1,7 @@
 import { isAllowedCalendarLinkUrl } from "../domain/endpoint-allowlist.js";
 import type { EventMatchMetadata } from "../domain/event-match.js";
 import { CompleteEventDraftSchema, type CompleteEventDraft, type EventDraft, type ExtractionSource, type SavedEventTarget } from "../domain/schemas.js";
+import type { SemanticEventMetadata } from "../domain/semantic-lifecycle.js";
 import { isValidCalendarDate, isValidTime24h } from "../domain/temporal.js";
 
 export const MAX_SUGGESTION_QUEUE = 5;
@@ -20,6 +21,7 @@ export interface QueuedSuggestionItem {
   readonly targetEvent?: SavedEventTarget | null;
   readonly candidateTargets?: readonly SavedEventTarget[] | null;
   readonly matchMetadata?: EventMatchMetadata | null;
+  readonly semanticLifecycle?: SemanticEventMetadata | null;
 }
 
 export interface DraftEditValues {

@@ -13,6 +13,7 @@ export const CARD_STYLES = [
   ".nav{display:flex;gap:5px;align-items:center}.nav span{font-size:11.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.2)}",
   ".nav button{border:1px solid rgba(255,255,255,.32);background:rgba(255,255,255,.15);color:#fff;width:24px;height:24px;border-radius:7px;padding:0;font-weight:700;cursor:pointer}.nav button:hover{background:rgba(255,255,255,.28)}",
   ".body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px}",
+  ".sem-row{display:flex;align-items:center}.sem-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155}.sem-badge.is-tentative{background:#fefce8;border-color:#fde047;color:#a16207}.sem-badge.is-confirmed{background:#ecfdf5;border-color:#6ee7b7;color:#047857}.sem-badge.is-rescheduled{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.sem-badge.is-cancelled{background:#fef2f2;border-color:#fca5a5;color:#b91c1c}",
   ".warn{background:#fffbeb;color:#b45309;border:1px solid #fde68a;padding:8px 10px;border-radius:8px;font-size:12px;display:flex;flex-direction:column;gap:6px}",
   ".warn button{align-self:flex-start;border:1px solid #f59e0b;background:#fff;color:#92400e;border-radius:7px;padding:4px 9px;font-size:11.5px;font-weight:600;cursor:pointer}",
   ".upd{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:8px 10px;border-radius:8px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}",

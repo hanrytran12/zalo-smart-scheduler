@@ -17,7 +17,7 @@
 |----|------|----------|--------------|--------|
 | `F14` | Live AI Evaluation & Benchmark | P0 | `F09` | Completed |
 | `F15` | Adaptive Conversation Context | P1 | `F11`, `F14` | Completed |
-| `F16` | Semantic Event Lifecycle | P1 | `F12`, `F15` | Pending |
+| `F16` | Semantic Event Lifecycle | P1 | `F12`, `F15` | Completed |
 
 ## Phase 3 — Message Ingestion Research
 

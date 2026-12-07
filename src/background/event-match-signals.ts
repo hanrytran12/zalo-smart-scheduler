@@ -4,7 +4,7 @@ import { normalizeToCanonicalUtcInstant } from "../domain/temporal.js";
 import { toAsciiVietnamese } from "../prefilter/text-normalize.js";
 
 export const RESCHEDULE_CUE_RE =
-  /\b(?:doi sang|doi qua|doi lich|doi lai|doi gio|doi ngay|doi thanh|doi la|chuyen sang|chuyen qua|chuyen thanh|lui sang|lui qua|lui lai|lui thanh|han sang|han di|thoi\s+(?:doi|lui|sang|qua|luc|\d)|sua lai|cap nhat|thay doi|hoan|som hon|tre hon)\b/;
+  /\b(?:doi sang|doi qua|doi lich|doi lai|doi gio|doi ngay|doi thanh|doi la|chuyen sang|chuyen qua|chuyen thanh|lui sang|lui qua|lui lai|lui thanh|han sang|han di|thoi\s+(?:doi|lui|sang|qua|luc|\d)|sua lai|cap nhat|thay doi|hoan|som hon|tre hon|(?:doi|chuyen|lui|hoan)\s+(?:lich|buoi|cuoc|gio|ngay|keo)|(?:doi|chuyen|lui)\b.{0,48}\b(?:sang|qua|thanh|len))\b/;
 export const CANCEL_EVENT_CUE_RE =
   /\b(?:huy lich|huy buoi|huy cuoc|huy hop|huy hen|huy keo|bo lich|khong\s+(?:di|hop|gap|chay bo|tap)\b.{0,24}\bnua)\b/;
 

@@ -1,5 +1,5 @@
 import type { CompleteEventDraft } from "../domain/schemas.js";
-import { appendCandidateSelectorBanner, buildCardActionRow } from "./card-candidate-dom.js";
+import { appendCandidateSelectorBanner, appendSemanticStateBadge, buildCardActionRow } from "./card-candidate-dom.js";
 import {
   appendAmbiguityBanner, appendPendingUpdateBanner, appendSavedEventDiffBanner, appendStatusAndSafeLink, CARD_HOST_ID, CARD_STYLES,
   createCardHeader, createLabeledInput, createSnippetBlock
@@ -161,6 +161,7 @@ export class SuggestionCardController {
     const showConfirm = this.requiresAmbiguityResolution(item) && buildCompleteDraftFromEdits(item.draft, entry.values, this.fallbackOffset).ok;
     const selectedTarget = this.resolveSelectedTarget(item);
     const candidateMode = item.targetEvent?.mode ?? item.candidateTargets?.[0]?.mode ?? null;
+    appendSemanticStateBadge(this.doc, body, item);
     appendAmbiguityBanner(this.doc, body, item, showConfirm, (e) => { this.handleUserAction("confirm-ambiguity", e); });
     if (item.targetEvent == null && item.candidateTargets && item.candidateTargets.length >= 2) {
       appendCandidateSelectorBanner(this.doc, body, item.candidateTargets, selectedTarget?.calendarEventId ?? null, (id, e) => { this.selectCandidate(id, e); });

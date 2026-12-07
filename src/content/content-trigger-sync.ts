@@ -1,6 +1,7 @@
 import { CandidateTargetListSchema, EventMatchMetadataSchema, type EventMatchMetadata } from "../domain/event-match.js";
 import type { ExtensionRequest, ExtensionResponse } from "../domain/messages.js";
 import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema, type ChatMessage, type EventDraft, type ExtractionSource, type SavedEventTarget } from "../domain/schemas.js";
+import { SemanticEventMetadataSchema, type SemanticEventMetadata } from "../domain/semantic-lifecycle.js";
 import { normalizeWhitespace, toAsciiVietnamese } from "../prefilter/text-normalize.js";
 import type { ZaloDomSelectors } from "./dom-selectors.js";
 import type { QueuedSuggestionItem } from "./suggestion-queue.js";
@@ -39,6 +40,7 @@ export interface ContentExtractionReply {
   readonly targetEvent?: SavedEventTarget | null;
   readonly candidateTargets?: readonly SavedEventTarget[] | null;
   readonly matchMetadata?: EventMatchMetadata | null;
+  readonly semanticLifecycle?: SemanticEventMetadata | null;
 }
 
 export interface ContentCalendarSaveReply {
@@ -149,9 +151,8 @@ export function formatReferenceTimeIso(nowMs: number, offset: string): string {
 }
 
 export function parseValidSuggestionReply(
-  response: ExtensionResponse<ContentExtractionReply>,
-  expectedChatId: string
-): { readonly suggestionId: string; readonly draftRevision: number; readonly origin: ExtractionSource; readonly draft: EventDraft; readonly confidence: number | null; readonly targetEvent?: SavedEventTarget; readonly candidateTargets?: readonly SavedEventTarget[]; readonly matchMetadata?: EventMatchMetadata } | null {
+  response: ExtensionResponse<ContentExtractionReply>, expectedChatId: string
+): { readonly suggestionId: string; readonly draftRevision: number; readonly origin: ExtractionSource; readonly draft: EventDraft; readonly confidence: number | null; readonly targetEvent?: SavedEventTarget; readonly candidateTargets?: readonly SavedEventTarget[]; readonly matchMetadata?: EventMatchMetadata; readonly semanticLifecycle?: SemanticEventMetadata } | null {
   if (!response.ok || response.data.status !== "suggested" || typeof response.data.suggestionId !== "string" || response.data.suggestionId.trim().length === 0) return null;
   if (response.data.chatId !== undefined && response.data.chatId !== null && response.data.chatId !== expectedChatId) return null;
   const parsedDraft = EventDraftSchema.safeParse(response.data.draft);
@@ -168,9 +169,10 @@ export function parseValidSuggestionReply(
     if (!parsedCands.success) return null;
     candidateTargets = parsedCands.data;
   }
-  const parsedMeta = response.data.matchMetadata !== undefined && response.data.matchMetadata !== null
-    ? EventMatchMetadataSchema.safeParse(response.data.matchMetadata) : null;
+  const parsedMeta = response.data.matchMetadata != null ? EventMatchMetadataSchema.safeParse(response.data.matchMetadata) : null;
   if (parsedMeta !== null && !parsedMeta.success) return null;
+  const parsedSem = response.data.semanticLifecycle != null ? SemanticEventMetadataSchema.safeParse(response.data.semanticLifecycle) : null;
+  if (parsedSem !== null && !parsedSem.success) return null;
   const parsedOrigin = response.data.origin !== undefined ? ExtractionSourceSchema.safeParse(response.data.origin) : null;
   const rev = typeof response.data.draftRevision === "number" && Number.isInteger(response.data.draftRevision) && response.data.draftRevision >= 0 ? response.data.draftRevision : 0;
   return {
@@ -179,7 +181,8 @@ export function parseValidSuggestionReply(
     confidence: typeof response.data.confidence === "number" ? response.data.confidence : null,
     ...(targetEvent !== undefined ? { targetEvent } : {}),
     ...(candidateTargets !== undefined ? { candidateTargets } : {}),
-    ...(parsedMeta?.success ? { matchMetadata: parsedMeta.data } : {})
+    ...(parsedMeta?.success ? { matchMetadata: parsedMeta.data } : {}),
+    ...(parsedSem?.success ? { semanticLifecycle: parsedSem.data } : {})
   };
 }
 

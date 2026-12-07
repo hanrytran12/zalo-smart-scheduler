@@ -1,10 +1,6 @@
 import { z } from "zod";
-import {
-  computeDurationMinutes,
-  isValidCalendarDate,
-  isValidIsoDateTimeWithOffset,
-  isValidTime24h
-} from "./temporal.js";
+import { ExtractionIntentActionSchema, SemanticEventStateSchema } from "./semantic-lifecycle.js";
+import { computeDurationMinutes, isValidCalendarDate, isValidIsoDateTimeWithOffset, isValidTime24h } from "./temporal.js";
 
 export const MIN_EVENT_DURATION_MINUTES = 5;
 export const MAX_EVENT_DURATION_MINUTES = 24 * 60;
@@ -56,6 +52,8 @@ export const ExtractionOutputSchema = z
   .object({
     status: z.enum(["found", "ambiguous", "not_found"]),
     confidence: z.number().min(0).max(1),
+    intentAction: ExtractionIntentActionSchema.optional(),
+    semanticState: SemanticEventStateSchema.optional(),
     missingFields: z.array(MissingFieldSchema).max(5),
     ambiguityNote: z.string().trim().max(200).nullable(),
     event: RawExtractedEventSchema.nullable()
@@ -63,41 +61,23 @@ export const ExtractionOutputSchema = z
   .strict()
   .superRefine((val, ctx) => {
     if (val.status === "not_found") {
-      if (val.event !== null) {
-        ctx.addIssue({ code: "custom", path: ["event"], message: "not_found requires event: null" });
-      }
-      if (val.missingFields.length > 0) {
-        ctx.addIssue({ code: "custom", path: ["missingFields"], message: "not_found requires empty missingFields" });
-      }
+      if (val.event !== null) ctx.addIssue({ code: "custom", path: ["event"], message: "not_found requires event: null" });
+      if (val.missingFields.length > 0) ctx.addIssue({ code: "custom", path: ["missingFields"], message: "not_found requires empty missingFields" });
+      if (val.intentAction === "CREATE") ctx.addIssue({ code: "custom", path: ["intentAction"], message: "not_found cannot have intentAction CREATE" });
       return;
     }
-    if (val.event === null) {
-      ctx.addIssue({ code: "custom", path: ["event"], message: `${val.status} requires non-null event` });
-      return;
-    }
+    if (val.event === null) { ctx.addIssue({ code: "custom", path: ["event"], message: `${val.status} requires non-null event` }); return; }
     if (val.status === "found") {
-      if (val.event.title === null) {
-        ctx.addIssue({ code: "custom", path: ["event", "title"], message: "found requires non-null title" });
-      }
-      if (val.event.startISO === null) {
-        ctx.addIssue({ code: "custom", path: ["event", "startISO"], message: "found requires non-null startISO" });
-      }
-      if (val.missingFields.length > 0) {
-        ctx.addIssue({ code: "custom", path: ["missingFields"], message: "found requires empty missingFields" });
-      }
+      if (val.event.title === null) ctx.addIssue({ code: "custom", path: ["event", "title"], message: "found requires non-null title" });
+      if (val.event.startISO === null) ctx.addIssue({ code: "custom", path: ["event", "startISO"], message: "found requires non-null startISO" });
+      if (val.missingFields.length > 0) ctx.addIssue({ code: "custom", path: ["missingFields"], message: "found requires empty missingFields" });
+      if (val.intentAction === "NO_ACTION") ctx.addIssue({ code: "custom", path: ["intentAction"], message: "found cannot have intentAction NO_ACTION" });
     }
     if (val.status === "ambiguous" && val.missingFields.length === 0 && val.ambiguityNote === null) {
       ctx.addIssue({ code: "custom", path: ["missingFields"], message: "ambiguous requires missingFields or note" });
     }
-    if (
-      val.event.startISO !== null &&
-      val.event.endISO !== null &&
-      isValidIsoDateTimeWithOffset(val.event.startISO) &&
-      isValidIsoDateTimeWithOffset(val.event.endISO)
-    ) {
-      if (computeDurationMinutes(val.event.startISO, val.event.endISO) <= 0) {
-        ctx.addIssue({ code: "custom", path: ["event", "endISO"], message: "endISO must be after startISO" });
-      }
+    if (val.event.startISO !== null && val.event.endISO !== null && isValidIsoDateTimeWithOffset(val.event.startISO) && isValidIsoDateTimeWithOffset(val.event.endISO)) {
+      if (computeDurationMinutes(val.event.startISO, val.event.endISO) <= 0) ctx.addIssue({ code: "custom", path: ["event", "endISO"], message: "endISO must be after startISO" });
     }
   });
 export type ExtractionOutput = z.infer<typeof ExtractionOutputSchema>;

@@ -1,5 +1,6 @@
 import type { SuggestionRecord } from "../domain/lifecycle.js";
 import type { MissingField } from "../domain/schemas.js";
+import type { SemanticEventState } from "../domain/semantic-lifecycle.js";
 import { redactSensitiveText } from "./redactor.js";
 import { normalizeWhitespace, toAsciiVietnamese } from "./text-normalize.js";
 
@@ -15,6 +16,7 @@ const TOPIC_STOPWORDS = new Set([
 export interface CompactEventMemoryEntry {
   readonly eventRef: string;
   readonly status: "unresolved_draft" | "saved_calendar_event";
+  readonly semanticState: SemanticEventState;
   readonly title: string;
   readonly dateISO: string | null;
   readonly startTime24h: string | null;
@@ -32,7 +34,7 @@ export interface CompactEventMemory {
 }
 
 function formatEntryLine(entry: CompactEventMemoryEntry): string {
-  const tag = entry.status === "saved_calendar_event" ? "saved" : "draft";
+  const tag = `${entry.status === "saved_calendar_event" ? "saved" : "draft"}:${entry.semanticState}`;
   const parts = [`- [${tag}] ${entry.title}`];
   parts.push(`date=${entry.dateISO ?? "?"}`);
   parts.push(`time=${entry.startTime24h ?? "?"}`);
@@ -105,6 +107,7 @@ export function buildCompactEventMemory(
     const entry: CompactEventMemoryEntry = {
       eventRef,
       status: r.state === "Suggested" ? "unresolved_draft" : "saved_calendar_event",
+      semanticState: r.semanticLifecycle?.semanticState ?? (r.state === "Suggested" && draft.status === "ambiguous" ? "Tentative" : "Confirmed"),
       title,
       dateISO,
       startTime24h,

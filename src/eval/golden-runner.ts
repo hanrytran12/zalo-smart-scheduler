@@ -1,4 +1,5 @@
 import type { ChatMessage, EventDraft } from "../domain/schemas.js";
+import type { ExtractionIntentAction, SemanticEventState } from "../domain/semantic-lifecycle.js";
 import { DEFAULT_CONFIDENCE_THRESHOLD, type LlmExtractor, type TokenUsage } from "../llm/extractor-port.js";
 import { buildCompactEventMemory } from "../prefilter/event-state-memory.js";
 import { prepareAutomaticExtraction, prepareContextMenuExtraction, prepareManualExtraction } from "../prefilter/pipeline.js";
@@ -108,6 +109,8 @@ export async function runSyntheticGoldenEvaluation(
     let tokenUsage: TokenUsage | undefined;
     let incomingDraft: EventDraft | null = null;
     let modelConfidence: number | null = null;
+    let modelIntentAction: ExtractionIntentAction | undefined;
+    let modelSemanticState: SemanticEventState | undefined;
     let belowThreshold = false;
 
     const effectiveFocusIdx = c.source === "automatic" ? pre.mappedFocusFromIndex : undefined;
@@ -135,6 +138,8 @@ export async function runSyntheticGoldenEvaluation(
         latencyMs = res.latencyMs;
         tokenUsage = res.tokenUsage;
         belowThreshold = res.belowThreshold;
+        modelIntentAction = res.intentAction;
+        modelSemanticState = res.semanticState;
         actualStatus = res.belowThreshold ? "not_found" : res.status;
         if (actualStatus !== c.expectedStatus) reasons.push(`status ${actualStatus} != expected ${c.expectedStatus}`);
         if (c.belowThresholdExpected && !res.belowThreshold) reasons.push("expected belowThreshold=true");
@@ -152,6 +157,8 @@ export async function runSyntheticGoldenEvaluation(
       shouldExtract: pre.shouldExtract,
       incomingDraft,
       modelConfidence,
+      ...(modelIntentAction !== undefined ? { modelIntentAction } : {}),
+      ...(modelSemanticState !== undefined ? { modelSemanticState } : {}),
       focusTexts: pre.redactedTexts.slice(effectiveFocusIdx ?? 0),
       reasons
     });

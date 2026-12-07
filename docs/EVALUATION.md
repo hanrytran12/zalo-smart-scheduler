@@ -81,6 +81,19 @@ Enabling relevance-scored adaptive context selection (`<= 5` messages / `<= 1,50
 | Redaction Leakage | `0 / 240` (`0.00%`) | `0 / 240` (`0.00%`) | `0` leaks |
 | Simulated Prompt Tokens / Requests | `10,833` / `201` reqs | `12,815` / `202` reqs | `+1,982` tokens (`<active_event_memory>` + restored anchors + `syn-172`) |
 
+## 7. F16 Semantic Lifecycle & Reschedule Resolution Offline Delta (`offline_mock`)
+
+Adding the independent semantic event FSM (`Tentative` / `Confirmed` / `Rescheduled` / `Cancelled`), speech-act guards preventing premature Calendar mutations during negotiations, and expanded separated reschedule patterns on `eval/benchmark-vietnamese-synthetic.json` produced the following measured offline delta (live Gemini API remains **`NOT_RUN`**):
+
+| Metric | F15 Adaptive Context (`offline_mock`) | F16 Semantic Lifecycle (`offline_mock`) | Delta |
+|--------|---------------------------------------|-----------------------------------------|-------|
+| Strict Passed Cases | `178 / 240` (`74.2%`) | `185 / 240` (`77.1%`) | `+7` cases (`+2.9%`) |
+| Event Resolution Accuracy | `0.7353` (`50 / 68`) | `0.8382` (`57 / 68`) | **`+0.1029` (`+10.3%`)** |
+| `update_event` Passed / Resolution | `12 / 24` (`0.500` res) | `17 / 24` (`0.708` res) | `+5` cases (`+20.8%` res) |
+| `multiple_events` Passed / Resolution | `14 / 24` (`0.750` res) | `16 / 24` (`0.850` res) | `+2` cases (`+10.0%` res) |
+| `positiveTrueHits` (Precision / Recall) | `116 / 166` (`0.686` / `0.699`) | `123 / 166` (`0.728` / `0.741`) | `+7` strict positive hits |
+| Redaction Leakage | `0 / 240` (`0.00%`) | `0 / 240` (`0.00%`) | `0` leaks |
+
 ### Running Opt-In Live Evaluation (Synthetic Data Only)
 ```bash
 # Default 240-case benchmark (all splits, includes calibration report)

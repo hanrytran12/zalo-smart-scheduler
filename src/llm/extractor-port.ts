@@ -1,5 +1,6 @@
 import type { ExtractionFailureMeta } from "../domain/lifecycle.js";
 import type { EventDraft } from "../domain/schemas.js";
+import type { ExtractionIntentAction, SemanticEventState } from "../domain/semantic-lifecycle.js";
 
 export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 export const DEFAULT_CONFIDENCE_THRESHOLD = 0.65;
@@ -42,6 +43,8 @@ export interface ExtractionSuccessResult {
   readonly groundingScore: number | null;
   readonly attemptsUsed: number;
   readonly latencyMs: number;
+  readonly intentAction?: ExtractionIntentAction;
+  readonly semanticState?: SemanticEventState;
   readonly tokenUsage?: TokenUsage;
 }
 

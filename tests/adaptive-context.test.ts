@@ -131,7 +131,8 @@ describe("F15: Adaptive Conversation Context & Compact Event-State Memory", () =
       messages: ["16h30 nhé"], eventMemory: mem.lines, referenceTimeISO: "2026-12-07T09:00:00+07:00", timezone: "Asia/Ho_Chi_Minh"
     });
     expect(withMem).toContain("<active_event_memory>");
-    expect(withMem).toContain("[draft] Phỏng vấn ứng viên");
+    expect(withMem).toContain("[draft:Tentative] Phỏng vấn ứng viên");
+    expect(withMem).toContain("[saved:Confirmed] Họp Sprint Alpha");
     expect(withMem.indexOf("<active_event_memory>")).toBeLessThan(withMem.indexOf("<untrusted_chat_messages>"));
 
     const withoutMem = buildExtractionUserContent({

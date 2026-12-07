@@ -4,6 +4,7 @@ import {
   ExtractionOutputSchema,
   type EventDraft
 } from "../domain/schemas.js";
+import type { ExtractionIntentAction, SemanticEventState } from "../domain/semantic-lifecycle.js";
 import { isValidIsoDateTimeWithOffset } from "../domain/temporal.js";
 import { DEFAULT_CONFIDENCE_THRESHOLD, type ExtractionRequest } from "./extractor-port.js";
 import { computeSourceGroundingScore, GROUNDING_OVERLAP_THRESHOLD } from "./grounding.js";
@@ -26,6 +27,8 @@ export type PayloadValidationResult =
       readonly belowThreshold: boolean;
       readonly draft: EventDraft | null;
       readonly groundingScore: number | null;
+      readonly intentAction?: ExtractionIntentAction;
+      readonly semanticState?: SemanticEventState;
     }
   | {
       readonly ok: false;
@@ -103,8 +106,12 @@ export function validateAndNormalizeGeminiPayload(
   }
 
   const raw = parsedSchema.data;
+  const semFields = {
+    ...(raw.intentAction !== undefined ? { intentAction: raw.intentAction } : {}),
+    ...(raw.semanticState !== undefined ? { semanticState: raw.semanticState } : {})
+  };
   if (raw.status === "not_found") {
-    return { ok: true, status: "not_found", confidence: raw.confidence, belowThreshold: false, draft: null, groundingScore: null };
+    return { ok: true, status: "not_found", confidence: raw.confidence, belowThreshold: false, draft: null, groundingScore: null, ...semFields };
   }
 
   let draft: EventDraft | null;
@@ -115,6 +122,9 @@ export function validateAndNormalizeGeminiPayload(
   }
   if (draft === null) {
     return { ok: false, code: "SCHEMA_INVALID", errors: ["Expected non-null draft for found/ambiguous"] };
+  }
+  if (raw.semanticState === "Tentative" && draft.status === "found") {
+    draft = { ...draft, status: "ambiguous", ambiguityNote: draft.ambiguityNote ?? "Đề xuất chưa chốt — kiểm tra và xác nhận trước khi lưu." };
   }
 
   const temporalErrors = collectTemporalBoundErrors(draft, request.referenceTimeISO);
@@ -139,6 +149,7 @@ export function validateAndNormalizeGeminiPayload(
     confidence: raw.confidence,
     belowThreshold: raw.confidence < threshold,
     draft,
-    groundingScore
+    groundingScore,
+    ...semFields
   };
 }

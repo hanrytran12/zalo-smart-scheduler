@@ -1,6 +1,7 @@
 import { resolveExtractionConsolidation } from "../background/extraction-consolidator.js";
 import { SuggestionRecordSchema, type SuggestionRecord } from "../domain/lifecycle.js";
 import type { EventDraft } from "../domain/schemas.js";
+import type { ExtractionIntentAction, SemanticEventState } from "../domain/semantic-lifecycle.js";
 import { computeDurationMinutes } from "../domain/temporal.js";
 import type { ExpectedResolutionAction, GoldenCase } from "./eval-schema.js";
 
@@ -94,10 +95,12 @@ export function gradeCaseResolution(params: {
   readonly shouldExtract: boolean;
   readonly incomingDraft: EventDraft | null;
   readonly modelConfidence: number | null;
+  readonly modelIntentAction?: ExtractionIntentAction;
+  readonly modelSemanticState?: SemanticEventState;
   readonly focusTexts: readonly string[];
   readonly reasons: string[];
 }): ResolutionCheckResult {
-  const { c, chatId, shouldExtract, incomingDraft, modelConfidence, focusTexts, reasons } = params;
+  const { c, chatId, shouldExtract, incomingDraft, modelConfidence, modelIntentAction, modelSemanticState, focusTexts, reasons } = params;
   if (c.expectedResolution === undefined) return { checked: false, matched: true };
   if (!shouldExtract) {
     const skipOk = c.expectedResolution === "drop_saved_repeat";
@@ -109,6 +112,8 @@ export function gradeCaseResolution(params: {
     chatId,
     incomingDraft,
     modelConfidence,
+    ...(modelIntentAction !== undefined ? { modelIntentAction } : {}),
+    ...(modelSemanticState !== undefined ? { modelSemanticState } : {}),
     existingChatRecords: buildPriorRecords(c, chatId),
     focusTexts
   });

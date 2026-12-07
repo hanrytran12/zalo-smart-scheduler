@@ -130,21 +130,15 @@ export class ExtractionOrchestrationHandler {
     mappedFocusIdx: number | undefined, eventMemory: readonly string[], existingRecords: readonly SuggestionRecord[]
   ): Promise<ExtensionResponse<ContentExtractionReply>> {
     const settings = await this.store.readSettings();
-    if (settings.geminiApiKey.trim().length === 0) {
-      return { ok: false, error: { code: "INVALID_PAYLOAD", message: "Gemini API key is not configured in Options", retryable: false } };
-    }
+    if (settings.geminiApiKey.trim().length === 0) return { ok: false, error: { code: "INVALID_PAYLOAD", message: "Gemini API key is not configured in Options", retryable: false } };
     const requireChatId = input.origin === "automatic" ? input.chatId : null;
-    const now = this.nowMs();
-    const suggestionId = this.createId("sug");
+    const now = this.nowMs(), suggestionId = this.createId("sug");
     const detected: SuggestionRecord = {
-      suggestionId, fingerprint, origin: input.origin, tabId: input.tabId, chatId: input.chatId,
-      draftRevision: 0, state: "Detected", confidence: null, draft: null, failure: null,
-      calendarEventId: null, htmlLink: null, createdAt: now, updatedAt: now
+      suggestionId, fingerprint, origin: input.origin, tabId: input.tabId, chatId: input.chatId, draftRevision: 0, state: "Detected",
+      confidence: null, draft: null, failure: null, calendarEventId: null, htmlLink: null, createdAt: now, updatedAt: now
     };
     const extracting = transitionSuggestionRecord(detected, "Extracting", {}, now);
-    if (!(await this.store.commitSuggestionIfAuthorized(startGeneration, extracting, requireChatId)).committed) {
-      return { ok: true, data: { status: "skipped" } };
-    }
+    if (!(await this.store.commitSuggestionIfAuthorized(startGeneration, extracting, requireChatId)).committed) return { ok: true, data: { status: "skipped" } };
 
     const flight: ActiveFlight = { controller: new AbortController(), origin: input.origin, chatId: input.chatId };
     this.activeFlights.add(flight);
@@ -167,9 +161,13 @@ export class ExtractionOrchestrationHandler {
       const focusTexts = redactedMessages.slice(effectiveFocusIdx ?? 0).map((m) => m.text);
       const isNoEvent = result.status === "not_found" || result.belowThreshold || result.draft === null;
       const modelConfidence = isNoEvent ? null : result.confidence;
+      const nowRes = this.nowMs();
       const resolved = resolveExtractionConsolidation({
         origin: input.origin, chatId: input.chatId, incomingDraft: isNoEvent ? null : result.draft,
-        modelConfidence, existingChatRecords: existingRecords, focusTexts
+        modelConfidence, existingChatRecords: existingRecords, focusTexts,
+        ...(result.intentAction !== undefined ? { modelIntentAction: result.intentAction } : {}),
+        ...(result.semanticState !== undefined ? { modelSemanticState: result.semanticState } : {}),
+        nowMs: nowRes
       });
       if (resolved.action === "drop_saved_repeat") {
         await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: modelConfidence }, this.nowMs()), requireChatId);
@@ -177,18 +175,19 @@ export class ExtractionOrchestrationHandler {
       }
       let committedRec: SuggestionRecord;
       if (resolved.action === "revise_existing") {
-        committedRec = reviseSuggestedRecord(resolved.target, { draft: resolved.draft, confidence: modelConfidence, fingerprint, matchMetadata: resolved.matchMetadata }, this.nowMs());
+        committedRec = reviseSuggestedRecord(resolved.target, { draft: resolved.draft, confidence: modelConfidence, fingerprint, matchMetadata: resolved.matchMetadata, ...(resolved.semanticLifecycle !== undefined ? { semanticLifecycle: resolved.semanticLifecycle } : {}) }, this.nowMs());
         await this.store.commitSuggestionIfAuthorized(startGeneration, transitionSuggestionRecord(extracting, "Dismissed", { confidence: modelConfidence }, this.nowMs()), requireChatId);
       } else {
         const targetEvent = resolved.action === "update_saved_event" || resolved.action === "cancel_saved_event" ? resolved.targetEvent : undefined;
         const candidateTargets = resolved.action === "ambiguous_update_saved_event" || resolved.action === "ambiguous_cancel_saved_event" ? resolved.candidateTargets : undefined;
         committedRec = transitionSuggestionRecord(extracting, "Suggested", {
           draft: resolved.draft, confidence: modelConfidence, matchMetadata: resolved.matchMetadata,
+          ...(resolved.semanticLifecycle !== undefined ? { semanticLifecycle: resolved.semanticLifecycle } : {}),
           ...(targetEvent !== undefined ? { targetEvent } : {}), ...(candidateTargets !== undefined ? { candidateTargets } : {})
         }, this.nowMs());
       }
       if (!(await this.store.commitSuggestionIfAuthorized(startGeneration, committedRec, requireChatId)).committed) return { ok: true, data: { status: "skipped" } };
-      return { ok: true, data: { status: "suggested", suggestionId: committedRec.suggestionId, draftRevision: committedRec.draftRevision, chatId: committedRec.chatId, origin: committedRec.origin, draft: resolved.draft, confidence: modelConfidence, ...(committedRec.targetEvent !== undefined ? { targetEvent: committedRec.targetEvent } : {}), ...(committedRec.candidateTargets !== undefined ? { candidateTargets: committedRec.candidateTargets } : {}), ...(committedRec.matchMetadata !== undefined ? { matchMetadata: committedRec.matchMetadata } : {}) } };
+      return { ok: true, data: { status: "suggested", suggestionId: committedRec.suggestionId, draftRevision: committedRec.draftRevision, chatId: committedRec.chatId, origin: committedRec.origin, draft: resolved.draft, confidence: modelConfidence, ...(committedRec.targetEvent !== undefined ? { targetEvent: committedRec.targetEvent } : {}), ...(committedRec.candidateTargets !== undefined ? { candidateTargets: committedRec.candidateTargets } : {}), ...(committedRec.matchMetadata !== undefined ? { matchMetadata: committedRec.matchMetadata } : {}), ...(committedRec.semanticLifecycle !== undefined ? { semanticLifecycle: committedRec.semanticLifecycle } : {}) } };
     } finally { this.activeFlights.delete(flight); }
   }
 }

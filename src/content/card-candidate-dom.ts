@@ -1,6 +1,28 @@
 import type { SavedEventTarget } from "../domain/schemas.js";
+import type { SemanticEventState } from "../domain/semantic-lifecycle.js";
 import { createActionButton } from "./card-dom.js";
 import type { QueuedSuggestionItem } from "./suggestion-queue.js";
+
+const SEMANTIC_BADGE_LABELS: Readonly<Record<SemanticEventState, string>> = {
+  Tentative: "Dự kiến",
+  Confirmed: "Đã chốt",
+  Rescheduled: "Đổi lịch",
+  Cancelled: "Hủy lịch"
+};
+
+export function appendSemanticStateBadge(doc: Document, body: HTMLDivElement, item: QueuedSuggestionItem): void {
+  const state = item.semanticLifecycle?.semanticState;
+  if (state === undefined) return;
+  const row = doc.createElement("div");
+  row.className = "sem-row";
+  const badge = doc.createElement("span");
+  badge.className = `sem-badge is-${state.toLowerCase()}`;
+  badge.setAttribute("data-role", "semantic-badge");
+  badge.setAttribute("data-semantic-state", state);
+  badge.textContent = SEMANTIC_BADGE_LABELS[state];
+  row.appendChild(badge);
+  body.appendChild(row);
+}
 
 export function appendCandidateSelectorBanner(
   doc: Document,

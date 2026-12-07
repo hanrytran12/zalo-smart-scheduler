@@ -3,6 +3,7 @@ import { isAllowedCalendarLinkUrl } from "./endpoint-allowlist.js";
 import { CALENDAR_EVENT_ID_RE } from "./event-id.js";
 import { CandidateTargetListSchema, EventMatchMetadataSchema } from "./event-match.js";
 import { EventDraftSchema, ExtractionSourceSchema, SavedEventTargetSchema } from "./schemas.js";
+import { SemanticEventMetadataSchema } from "./semantic-lifecycle.js";
 
 const SafeCalendarLinkSchema = z
   .string()
@@ -75,15 +76,14 @@ export const SuggestionRecordSchema = z
     targetEvent: SavedEventTargetSchema.optional(),
     candidateTargets: CandidateTargetListSchema.optional(),
     matchMetadata: EventMatchMetadataSchema.optional(),
+    semanticLifecycle: SemanticEventMetadataSchema.optional(),
     createdAt: z.number().int().nonnegative(),
     updatedAt: z.number().int().nonnegative()
   })
   .strict();
 export type SuggestionRecord = z.infer<typeof SuggestionRecordSchema>;
 
-export const LEGAL_SUGGESTION_TRANSITIONS: Readonly<
-  Record<SuggestionState, readonly SuggestionState[]>
-> = {
+export const LEGAL_SUGGESTION_TRANSITIONS: Readonly<Record<SuggestionState, readonly SuggestionState[]>> = {
   Detected: ["Extracting", "Dismissed"],
   Extracting: ["Suggested", "Dismissed", "Failed"],
   Suggested: ["Saving", "Dismissed"],
@@ -110,47 +110,31 @@ export interface SuggestionTransitionPatch {
   readonly targetEvent?: SuggestionRecord["targetEvent"];
   readonly candidateTargets?: SuggestionRecord["candidateTargets"];
   readonly matchMetadata?: SuggestionRecord["matchMetadata"];
+  readonly semanticLifecycle?: SuggestionRecord["semanticLifecycle"];
   readonly incrementRevision?: boolean;
 }
 
 export function transitionSuggestionRecord(
   record: SuggestionRecord, nextState: SuggestionState, patch: SuggestionTransitionPatch, nowMs: number
 ): SuggestionRecord {
-  if (isTerminalSuggestionState(record.state)) {
-    throw new Error(`ERR_TERMINAL_STATE_REPLAY: Cannot transition from terminal state ${record.state}`);
-  }
-  if (!isLegalSuggestionTransition(record.state, nextState)) {
-    throw new Error(`ERR_ILLEGAL_TRANSITION: ${record.state} -> ${nextState} is forbidden`);
-  }
+  if (isTerminalSuggestionState(record.state)) throw new Error(`ERR_TERMINAL_STATE_REPLAY: Cannot transition from terminal state ${record.state}`);
+  if (!isLegalSuggestionTransition(record.state, nextState)) throw new Error(`ERR_ILLEGAL_TRANSITION: ${record.state} -> ${nextState} is forbidden`);
   if (record.state === "Failed" && nextState !== "Dismissed") {
-    if (record.failure?.retryable !== true) {
-      throw new Error("ERR_NON_RETRYABLE_FAILURE: Failed record is marked non-retryable");
-    }
-    if (nextState === "Extracting" && record.failure.kind !== "extraction") {
-      throw new Error("ERR_ILLEGAL_TRANSITION: Only extraction failures may retry to Extracting");
-    }
-    if (nextState === "Saving" && record.failure.kind !== "calendar_write") {
-      throw new Error("ERR_ILLEGAL_TRANSITION: Only calendar_write failures may retry to Saving");
-    }
+    if (record.failure?.retryable !== true) throw new Error("ERR_NON_RETRYABLE_FAILURE: Failed record is marked non-retryable");
+    if (nextState === "Extracting" && record.failure.kind !== "extraction") throw new Error("ERR_ILLEGAL_TRANSITION: Only extraction failures may retry to Extracting");
+    if (nextState === "Saving" && record.failure.kind !== "calendar_write") throw new Error("ERR_ILLEGAL_TRANSITION: Only calendar_write failures may retry to Saving");
   }
   if (nextState === "Failed") {
-    if (patch.failure === undefined || patch.failure === null) {
-      throw new Error("ERR_MISSING_FAILURE_META: Transition to Failed requires structured failure metadata");
-    }
-    if (record.state === "Extracting" && patch.failure.kind !== "extraction") {
-      throw new Error("ERR_FAILURE_KIND_MISMATCH: Extracting -> Failed requires extraction failure metadata");
-    }
-    if (record.state === "Saving" && patch.failure.kind !== "calendar_write") {
-      throw new Error("ERR_FAILURE_KIND_MISMATCH: Saving -> Failed requires calendar_write failure metadata");
-    }
+    if (patch.failure === undefined || patch.failure === null) throw new Error("ERR_MISSING_FAILURE_META: Transition to Failed requires structured failure metadata");
+    if (record.state === "Extracting" && patch.failure.kind !== "extraction") throw new Error("ERR_FAILURE_KIND_MISMATCH: Extracting -> Failed requires extraction failure metadata");
+    if (record.state === "Saving" && patch.failure.kind !== "calendar_write") throw new Error("ERR_FAILURE_KIND_MISMATCH: Saving -> Failed requires calendar_write failure metadata");
   }
   const nextDraft = patch.draft !== undefined ? patch.draft : record.draft;
-  if (nextState === "Suggested" && nextDraft === null) {
-    throw new Error("ERR_MISSING_DRAFT: Transition to Suggested requires a non-null EventDraft");
-  }
+  if (nextState === "Suggested" && nextDraft === null) throw new Error("ERR_MISSING_DRAFT: Transition to Suggested requires a non-null EventDraft");
   const nextTarget = patch.targetEvent !== undefined ? patch.targetEvent : record.targetEvent;
   const nextCandidates = patch.candidateTargets !== undefined ? patch.candidateTargets : record.candidateTargets;
   const nextMatchMeta = patch.matchMetadata !== undefined ? patch.matchMetadata : record.matchMetadata;
+  const nextSemantic = patch.semanticLifecycle !== undefined ? patch.semanticLifecycle : record.semanticLifecycle;
   return SuggestionRecordSchema.parse({
     ...record,
     state: nextState,
@@ -163,6 +147,7 @@ export function transitionSuggestionRecord(
     ...(nextTarget !== undefined ? { targetEvent: nextTarget } : {}),
     ...(nextCandidates !== undefined ? { candidateTargets: nextCandidates } : {}),
     ...(nextMatchMeta !== undefined ? { matchMetadata: nextMatchMeta } : {}),
+    ...(nextSemantic !== undefined ? { semanticLifecycle: nextSemantic } : {}),
     updatedAt: nowMs
   });
 }
