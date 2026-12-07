@@ -1,3 +1,5 @@
+import { MAX_EVENT_MEMORY_CHARS } from "../prefilter/event-state-memory.js";
+import { safeSliceUtf16 } from "../prefilter/text-normalize.js";
 import type { ExtractionRequest } from "./extractor-port.js";
 
 export const EXTRACTOR_PROMPT_ID = "zss-vn-event-extractor";
@@ -61,7 +63,8 @@ export function buildExtractionSystemInstruction(): string {
     "5. If there is no scheduling intent, set status='not_found', missingFields=[], event=null.",
     "5b. If messages only ask an open scheduling question without proposing a clock time (e.g. 'Mai họp mấy giờ?', 'Khi nào họp team?', 'Hôm nào gặp?'), set status='not_found', missingFields=[], event=null.",
     "6. For found/ambiguous events, copy sourceSnippet verbatim from the provided messages.",
-    "7. When <prior_context> and <new_messages> sections are provided, use <prior_context> strictly as reference and extract or revise ONLY events discussed, confirmed, or updated in <new_messages>; never re-extract unrelated prior events."
+    "7. When <prior_context> and <new_messages> sections are provided, use <prior_context> strictly as reference and extract or revise ONLY events discussed, confirmed, or updated in <new_messages>; never re-extract unrelated prior events.",
+    "8. When <active_event_memory> is provided, use that compact per-chat state strictly to resolve terse follow-ups or identify an existing target event without fabricating unmentioned events."
   ].join("\n");
 }
 
@@ -74,9 +77,14 @@ export function buildExtractionUserContent(request: ExtractionRequest): string {
     splitAt !== undefined && splitAt > 0 && splitAt < escapedLines.length
       ? ["<prior_context>", ...escapedLines.slice(0, splitAt), "</prior_context>", "<new_messages>", ...escapedLines.slice(splitAt), "</new_messages>"]
       : escapedLines;
+  const rawMemory = (request.eventMemory ?? []).map((line) => line.trim()).filter((line) => line.length > 0);
+  const boundedMemory = rawMemory.length > 0
+    ? safeSliceUtf16(rawMemory.map(escapeXmlUntrustedText).join("\n"), MAX_EVENT_MEMORY_CHARS).trim()
+    : "";
   return [
     `referenceTimeISO: ${escapeXmlUntrustedText(request.referenceTimeISO)}`,
     `timezone: ${escapeXmlUntrustedText(request.timezone)}`,
+    ...(boundedMemory.length > 0 ? ["<active_event_memory>", boundedMemory, "</active_event_memory>"] : []),
     "<untrusted_chat_messages>",
     ...innerLines,
     "</untrusted_chat_messages>"

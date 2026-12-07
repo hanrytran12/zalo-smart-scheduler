@@ -18,6 +18,7 @@ export interface ExtractionRateLimiter {
 
 export interface ExtractionRequest {
   readonly messages: readonly string[];
+  readonly eventMemory?: readonly string[];
   readonly referenceTimeISO: string;
   readonly timezone: string;
   readonly focusFromIndex?: number;

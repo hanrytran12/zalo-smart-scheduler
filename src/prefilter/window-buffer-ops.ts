@@ -1,4 +1,5 @@
 import type { ChatMessage } from "../domain/schemas.js";
+import { redactSensitiveText } from "./redactor.js";
 import { normalizeWhitespace } from "./text-normalize.js";
 
 export interface WindowRemovalCriteria {
@@ -24,9 +25,15 @@ export function removeMessagesFromList(
   criteria: WindowRemovalCriteria
 ): { readonly remaining: ChatMessage[]; readonly removedCount: number } {
   const ids = criteria.messageIds;
-  const pendingTexts = [...(criteria.normalizedTexts ?? [])].map((t) => normalizeWhitespace(t)).filter((t) => t.length > 0);
+  const pendingPairs = (criteria.normalizedTexts ?? [])
+    .map((t) => normalizeWhitespace(t))
+    .filter((t) => t.length > 0)
+    .map((raw) => ({ raw, redacted: redactSensitiveText(raw).redactedText }));
   const keep = existing.map(() => true);
   let removedCount = 0;
+
+  const findPairIndex = (normMsg: string): number =>
+    pendingPairs.findIndex((p) => p.raw === normMsg || p.redacted === normMsg);
 
   for (let i = existing.length - 1; i >= 0; i -= 1) {
     const msg = existing[i];
@@ -38,24 +45,22 @@ export function removeMessagesFromList(
       continue;
     }
     if (sid !== undefined && sid.length > 0) continue;
-    const norm = normalizeWhitespace(msg.text);
-    const matchIdx = pendingTexts.indexOf(norm);
+    const matchIdx = findPairIndex(normalizeWhitespace(msg.text));
     if (matchIdx !== -1) {
-      pendingTexts.splice(matchIdx, 1);
+      pendingPairs.splice(matchIdx, 1);
       keep[i] = false;
       removedCount += 1;
     }
   }
 
-  if (removedCount === 0 && pendingTexts.length > 0) {
+  if (removedCount === 0 && pendingPairs.length > 0) {
     for (let i = existing.length - 1; i >= 0; i -= 1) {
       if (!keep[i]) continue;
       const msg = existing[i];
       if (msg === undefined) continue;
-      const norm = normalizeWhitespace(msg.text);
-      const matchIdx = pendingTexts.indexOf(norm);
+      const matchIdx = findPairIndex(normalizeWhitespace(msg.text));
       if (matchIdx !== -1) {
-        pendingTexts.splice(matchIdx, 1);
+        pendingPairs.splice(matchIdx, 1);
         keep[i] = false;
         removedCount += 1;
       }

@@ -66,6 +66,21 @@
 | Live P50 / P95 End-to-End Network Latency | **`NOT_RUN`** | Requires live HTTPS calls to `generativelanguage.googleapis.com` |
 | Real Token Consumption (`usageMetadata`) & Confidence Calibration | **`NOT_RUN`** | Calibration pipeline is implemented and verified offline; live threshold fitting requires authorized live run |
 
+## 6. F15 Adaptive Context Offline Delta (`offline_mock`, Before vs. After)
+
+Enabling relevance-scored adaptive context selection (`<= 5` messages / `<= 1,500` chars / `<= 600` estimated tokens over a 24-message redacted buffer) and compact per-chat event memory (`<= 4` entries / `<= 420` chars in `<active_event_memory>`) produced the following measured delta on `eval/benchmark-vietnamese-synthetic.json` (live Gemini evaluation remains **`NOT_RUN`**):
+
+| Metric | F14 Baseline (`offline_mock`) | F15 Adaptive Context (`offline_mock`) | Delta |
+|--------|-------------------------------|---------------------------------------|-------|
+| Strict Passed Cases | `175 / 240` (`72.9%`) | `178 / 240` (`74.2%`) | `+3` cases (`+1.3%`) |
+| `> 5`-Message Pass Rate | `27 / 45` (`60.0%`) | `30 / 45` (`66.7%`) | `+3 / 45` (`+6.7%`) |
+| Prefilter False Skips | `5` | `4` (`syn-172` rescued) | `-1` false skip (`7` head-loss threads preserve `msg 0`) |
+| Date & Time Exact Match | `0.8984` (`115 / 128`) | `0.9063` (`116 / 128`) | `+0.0079` |
+| Event Field Accuracy | `0.8801` (`411 / 467`) | `0.8929` (`417 / 467`) | `+0.0128` |
+| Event Resolution Accuracy | `0.6912` (`47 / 68`) | `0.7353` (`50 / 68`) | `+0.0441` |
+| Redaction Leakage | `0 / 240` (`0.00%`) | `0 / 240` (`0.00%`) | `0` leaks |
+| Simulated Prompt Tokens / Requests | `10,833` / `201` reqs | `12,815` / `202` reqs | `+1,982` tokens (`<active_event_memory>` + restored anchors + `syn-172`) |
+
 ### Running Opt-In Live Evaluation (Synthetic Data Only)
 ```bash
 # Default 240-case benchmark (all splits, includes calibration report)

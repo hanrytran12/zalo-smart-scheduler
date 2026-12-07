@@ -1,8 +1,9 @@
 import type { ChatMessage, EventDraft } from "../domain/schemas.js";
 import { DEFAULT_CONFIDENCE_THRESHOLD, type LlmExtractor, type TokenUsage } from "../llm/extractor-port.js";
+import { buildCompactEventMemory } from "../prefilter/event-state-memory.js";
 import { prepareAutomaticExtraction, prepareContextMenuExtraction, prepareManualExtraction } from "../prefilter/pipeline.js";
 import { buildCalibrationReport, type CalibrationSample } from "./calibration.js";
-import { gradeCaseResolution, verifyDraftFields } from "./eval-grader.js";
+import { buildPriorRecords, gradeCaseResolution, verifyDraftFields } from "./eval-grader.js";
 import { aggregateGoldenEvalReport, type EvalMode, type GoldenCaseOutcome, type GoldenEvalReport } from "./eval-metrics.js";
 import {
   EVAL_CATEGORIES,
@@ -27,12 +28,13 @@ export interface GoldenEvalOptions {
 async function runPrefilterForCase(
   c: GoldenCase,
   index: number,
-  chatId: string
+  chatId: string,
+  candidateTopics?: readonly string[]
 ): Promise<{
   readonly shouldExtract: boolean;
   readonly redactedTexts: readonly string[];
   readonly contextTruncated: boolean;
-  readonly droppedLead: number;
+  readonly mappedFocusFromIndex?: number;
 }> {
   if (c.source === "automatic") {
     const chatMsgs: ChatMessage[] = c.messages.map((text, idx) => ({
@@ -41,17 +43,26 @@ async function runPrefilterForCase(
       text,
       timestampMs: 1_700_000_000_000 + index * 1_000 + idx * 10
     }));
-    const pre = await prepareAutomaticExtraction({ chatId, messages: chatMsgs });
+    const pre = await prepareAutomaticExtraction({
+      chatId,
+      messages: chatMsgs,
+      ...(c.focusFromIndex !== undefined ? { focusFromIndex: c.focusFromIndex } : {}),
+      ...(candidateTopics !== undefined && candidateTopics.length > 0 ? { candidateTopics } : {})
+    });
     if (pre.shouldExtract) {
-      const redactedTexts = pre.messages.map((m) => m.text);
-      return { shouldExtract: true, redactedTexts, contextTruncated: pre.truncated, droppedLead: Math.max(0, chatMsgs.length - redactedTexts.length) };
+      return {
+        shouldExtract: true,
+        redactedTexts: pre.messages.map((m) => m.text),
+        contextTruncated: pre.truncated,
+        ...(pre.mappedFocusFromIndex !== undefined ? { mappedFocusFromIndex: pre.mappedFocusFromIndex } : {})
+      };
     }
-    return { shouldExtract: false, redactedTexts: [], contextTruncated: chatMsgs.length > 5, droppedLead: 0 };
+    return { shouldExtract: false, redactedTexts: [], contextTruncated: chatMsgs.length > 5 };
   }
   const direct = c.source === "context_menu" ? prepareContextMenuExtraction(c.messages.join("\n")) : prepareManualExtraction(c.messages.join("\n"));
   return direct.shouldExtract
-    ? { shouldExtract: true, redactedTexts: [direct.redactedText], contextTruncated: direct.truncated, droppedLead: 0 }
-    : { shouldExtract: false, redactedTexts: [], contextTruncated: false, droppedLead: 0 };
+    ? { shouldExtract: true, redactedTexts: [direct.redactedText], contextTruncated: direct.truncated }
+    : { shouldExtract: false, redactedTexts: [], contextTruncated: false };
 }
 
 export async function runSyntheticGoldenEvaluation(
@@ -76,7 +87,9 @@ export async function runSyntheticGoldenEvaluation(
     const c = selectedCases[i]!;
     const chatId = `syn-chat-${c.id}`;
     const caseSplit = c.split ?? "calibration";
-    const pre = await runPrefilterForCase(c, i, chatId);
+    const priorRecords = c.priorEvents && c.priorEvents.length > 0 ? buildPriorRecords(c, chatId) : [];
+    const compactMemory = priorRecords.length > 0 ? buildCompactEventMemory(chatId, priorRecords) : null;
+    const pre = await runPrefilterForCase(c, i, chatId, compactMemory?.topics);
     const combinedRedacted = pre.redactedTexts.join("\n");
     const leaked = c.forbiddenSecrets.some((sec) => combinedRedacted.includes(sec));
     if (leaked) redactionLeakCount += 1;
@@ -97,15 +110,13 @@ export async function runSyntheticGoldenEvaluation(
     let modelConfidence: number | null = null;
     let belowThreshold = false;
 
-    const effectiveFocusIdx =
-      c.source === "automatic" && c.focusFromIndex !== undefined
-        ? Math.min(Math.max(0, c.focusFromIndex - pre.droppedLead), Math.max(0, pre.redactedTexts.length - 1))
-        : undefined;
+    const effectiveFocusIdx = c.source === "automatic" ? pre.mappedFocusFromIndex : undefined;
 
     if (pre.shouldExtract) {
       const startedAt = Date.now();
       const res = await extractor.extract({
         messages: pre.redactedTexts,
+        ...(compactMemory !== null && compactMemory.lines.length > 0 ? { eventMemory: compactMemory.lines } : {}),
         referenceTimeISO: dataset.referenceTimeISO,
         timezone: dataset.timezone,
         ...(effectiveFocusIdx !== undefined && effectiveFocusIdx > 0 ? { focusFromIndex: effectiveFocusIdx } : {}),

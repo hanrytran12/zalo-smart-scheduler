@@ -2,6 +2,7 @@ import type { ChatMessage, ExtractionSource } from "../domain/schemas.js";
 import {
   buildSingleChatContextWindow,
   buildStableMessageIdentity,
+  estimateTokenCount,
   MAX_CONTEXT_CHARS,
   type StableMessageIdentity
 } from "./context-window.js";
@@ -25,7 +26,10 @@ export interface AutomaticPrefilterReady {
   readonly chatId: string;
   readonly messages: readonly ChatMessage[];
   readonly combinedChars: number;
+  readonly estimatedTokens: number;
   readonly truncated: boolean;
+  readonly droppedNoiseCount: number;
+  readonly mappedFocusFromIndex?: number;
   readonly signals: readonly IntentSignal[];
   readonly latestMessageIdentity: StableMessageIdentity;
   readonly redactionCount: number;
@@ -56,10 +60,15 @@ export type DirectExtractionResult = DirectExtractionSkip | DirectExtractionRead
 export async function prepareAutomaticExtraction(input: {
   readonly chatId: string;
   readonly messages: readonly ChatMessage[];
+  readonly focusFromIndex?: number;
+  readonly candidateTopics?: readonly string[];
 }): Promise<AutomaticPrefilterResult> {
-  // buildSingleChatContextWindow fails closed on cross-chat mixing, trims/dedupes stable IDs,
-  // and runs mandatory redaction unconditionally BEFORE 1,500-char UTF-16-safe truncation.
-  const window = buildSingleChatContextWindow(input.chatId, input.messages);
+  // buildSingleChatContextWindow fails closed on cross-chat mixing, buffers up to 24 redacted items,
+  // runs mandatory redaction before adaptive relevance selection and 1,500-char UTF-16-safe slicing.
+  const window = buildSingleChatContextWindow(input.chatId, input.messages, {
+    ...(input.focusFromIndex !== undefined ? { focusFromIndex: input.focusFromIndex } : {}),
+    ...(input.candidateTopics !== undefined ? { candidateTopics: input.candidateTopics } : {})
+  });
   if (window.messages.length === 0) {
     return {
       shouldExtract: false,
@@ -105,7 +114,10 @@ export async function prepareAutomaticExtraction(input: {
     chatId: window.chatId,
     messages: window.messages,
     combinedChars: window.combinedChars,
+    estimatedTokens: window.estimatedTokens,
     truncated: window.truncated,
+    droppedNoiseCount: window.droppedNoiseCount,
+    ...(window.mappedFocusFromIndex !== undefined ? { mappedFocusFromIndex: window.mappedFocusFromIndex } : {}),
     signals: evaluation.signals,
     latestMessageIdentity,
     redactionCount: window.redactionCount,
@@ -152,3 +164,5 @@ export function prepareContextMenuExtraction(selectedText: string): DirectExtrac
 export function prepareManualExtraction(text: string): DirectExtractionResult {
   return prepareDirectSourceExtraction("manual_input", text);
 }
+
+export { estimateTokenCount };

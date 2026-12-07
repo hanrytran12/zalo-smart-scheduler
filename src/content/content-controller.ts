@@ -143,11 +143,10 @@ export class ContentRuntimeController {
   async handleNewMessageWindow(evt: NewMessageWindowEvent): Promise<void> {
     if (!this.running || !isTrustworthyConversationId(evt.chatId) || this.adapter.getActiveChatIdentityStatus() !== "verified") return;
     const capturedLifecycle = this.lifecycleEpoch;
-    const prefiltered = await prepareAutomaticExtraction({ chatId: evt.chatId, messages: evt.messages });
+    const prefiltered = await prepareAutomaticExtraction({ chatId: evt.chatId, messages: evt.messages, ...(evt.focusFromIndex !== undefined ? { focusFromIndex: evt.focusFromIndex } : {}) });
     if (!prefiltered.shouldExtract || !this.running || this.lifecycleEpoch !== capturedLifecycle) return;
     if (this.adapter.getChatSwitchEpoch() !== evt.chatSwitchEpoch || this.adapter.getActiveChatId() !== evt.chatId) return;
-    const droppedLead = Math.max(0, evt.messages.length - prefiltered.messages.length);
-    const adjFocusIdx = evt.focusFromIndex !== undefined ? Math.max(0, evt.focusFromIndex - droppedLead) : 0;
+    const adjFocusIdx = prefiltered.mappedFocusFromIndex ?? 0;
     this.requestCounter += 1;
     let response: ExtensionResponse<ContentExtractionReply>;
     try {

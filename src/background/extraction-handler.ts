@@ -6,6 +6,7 @@ import type { PrivacySafeLogger } from "../domain/logger.js";
 import type { ExtensionResponse } from "../domain/messages.js";
 import type { ChatMessage, ExtractionSource } from "../domain/schemas.js";
 import { DEFAULT_CONFIDENCE_THRESHOLD, type ExtractionRateLimiter, type LlmExtractor } from "../llm/extractor-port.js";
+import { buildCompactEventMemory } from "../prefilter/event-state-memory.js";
 import { prepareAutomaticExtraction, prepareContextMenuExtraction, prepareManualExtraction } from "../prefilter/pipeline.js";
 import { resolveExtractionConsolidation, reviseSuggestedRecord } from "./extraction-consolidator.js";
 import type { ServiceWorkerRuntimeStore } from "./runtime-store.js";
@@ -84,11 +85,22 @@ export class ExtractionOrchestrationHandler {
 
     let redactedMessages: readonly ChatMessage[];
     let fingerprint: string;
+    let mappedFocusIdx: number | undefined;
+    let eventMemory: readonly string[] = [];
+    let existingRecords: readonly SuggestionRecord[] = [];
     if (input.origin === "automatic") {
-      const pre = await prepareAutomaticExtraction({ chatId: input.chatId!, messages: input.messages ?? [] });
+      existingRecords = await this.store.listSuggestionsForChat(input.chatId!, input.tabId);
+      const compactMemory = buildCompactEventMemory(input.chatId!, existingRecords);
+      const pre = await prepareAutomaticExtraction({
+        chatId: input.chatId!, messages: input.messages ?? [],
+        ...(input.focusFromIndex !== undefined ? { focusFromIndex: input.focusFromIndex } : {}),
+        ...(compactMemory.topics.length > 0 ? { candidateTopics: compactMemory.topics } : {})
+      });
       if (!pre.shouldExtract) return { ok: true, data: { status: "skipped" } };
       redactedMessages = pre.messages;
       fingerprint = pre.latestMessageIdentity.fingerprint;
+      mappedFocusIdx = pre.mappedFocusFromIndex;
+      eventMemory = compactMemory.lines;
     } else {
       const direct = input.origin === "context_menu" ? prepareContextMenuExtraction(input.rawText ?? "") : prepareManualExtraction(input.rawText ?? "");
       if (!direct.shouldExtract) return { ok: true, data: { status: "skipped" } };
@@ -103,25 +115,19 @@ export class ExtractionOrchestrationHandler {
       if (await this.store.hasActiveSuggestionForFingerprint(fingerprint, "automatic")) return { ok: true, data: { status: "skipped" } };
       const inFlightKey = `${input.origin}:${fingerprint}`;
       const existingFlight = this.inFlightFingerprints.get(inFlightKey);
-      if (existingFlight !== undefined) {
-        await existingFlight;
-        return { ok: true, data: { status: "skipped" } };
-      }
+      if (existingFlight !== undefined) { await existingFlight; return { ok: true, data: { status: "skipped" } }; }
       let releaseFlight: () => void = () => {};
       const flightPromise = new Promise<void>((res) => { releaseFlight = res; });
       this.inFlightFingerprints.set(inFlightKey, flightPromise);
-      try {
-        return await this.executeGeminiFlow(input, consent.wipeGeneration, redactedMessages, fingerprint);
-      } finally {
-        this.inFlightFingerprints.delete(inFlightKey);
-        releaseFlight();
-      }
+      try { return await this.executeGeminiFlow(input, consent.wipeGeneration, redactedMessages, fingerprint, mappedFocusIdx, eventMemory, existingRecords); }
+      finally { this.inFlightFingerprints.delete(inFlightKey); releaseFlight(); }
     }
-    return this.executeGeminiFlow(input, consent.wipeGeneration, redactedMessages, fingerprint);
+    return this.executeGeminiFlow(input, consent.wipeGeneration, redactedMessages, fingerprint, mappedFocusIdx, eventMemory, existingRecords);
   }
 
   private async executeGeminiFlow(
-    input: RunExtractionInput, startGeneration: number, redactedMessages: readonly ChatMessage[], fingerprint: string
+    input: RunExtractionInput, startGeneration: number, redactedMessages: readonly ChatMessage[], fingerprint: string,
+    mappedFocusIdx: number | undefined, eventMemory: readonly string[], existingRecords: readonly SuggestionRecord[]
   ): Promise<ExtensionResponse<ContentExtractionReply>> {
     const settings = await this.store.readSettings();
     if (settings.geminiApiKey.trim().length === 0) {
@@ -143,12 +149,12 @@ export class ExtractionOrchestrationHandler {
     const flight: ActiveFlight = { controller: new AbortController(), origin: input.origin, chatId: input.chatId };
     this.activeFlights.add(flight);
     try {
-      const droppedLead = Math.max(0, (input.messages?.length ?? redactedMessages.length) - redactedMessages.length);
-      const effectiveFocusIdx = input.origin === "automatic" && input.focusFromIndex !== undefined
-        ? Math.min(Math.max(0, input.focusFromIndex - droppedLead), Math.max(0, redactedMessages.length - 1)) : undefined;
+      const effectiveFocusIdx = input.origin === "automatic" ? mappedFocusIdx : undefined;
       const extractor = this.createExtractor({ apiKey: settings.geminiApiKey, model: settings.model, rateLimiter: this.createSharedRateLimiter() });
       const result = await extractor.extract({
-        messages: redactedMessages.map((m) => m.text), referenceTimeISO: input.referenceTimeISO, timezone: input.timezone,
+        messages: redactedMessages.map((m) => m.text),
+        ...(eventMemory.length > 0 ? { eventMemory } : {}),
+        referenceTimeISO: input.referenceTimeISO, timezone: input.timezone,
         ...(effectiveFocusIdx !== undefined && effectiveFocusIdx > 0 ? { focusFromIndex: effectiveFocusIdx } : {}),
         defaultDurationMinutes: settings.defaultDurationMinutes, confidenceThreshold: DEFAULT_CONFIDENCE_THRESHOLD, signal: flight.controller.signal
       });
@@ -161,7 +167,6 @@ export class ExtractionOrchestrationHandler {
       const focusTexts = redactedMessages.slice(effectiveFocusIdx ?? 0).map((m) => m.text);
       const isNoEvent = result.status === "not_found" || result.belowThreshold || result.draft === null;
       const modelConfidence = isNoEvent ? null : result.confidence;
-      const existingRecords = input.origin === "automatic" && input.chatId !== null ? await this.store.listSuggestionsForChat(input.chatId, input.tabId) : [];
       const resolved = resolveExtractionConsolidation({
         origin: input.origin, chatId: input.chatId, incomingDraft: isNoEvent ? null : result.draft,
         modelConfidence, existingChatRecords: existingRecords, focusTexts

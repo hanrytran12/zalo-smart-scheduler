@@ -1,11 +1,15 @@
 import { buildMessageFingerprint } from "../domain/event-id.js";
 import type { ChatMessage } from "../domain/schemas.js";
+import {
+  estimateTokenCount, MAX_BUFFERED_HISTORY_MESSAGES, MAX_CONTEXT_CHARS, MAX_CONTEXT_MESSAGES, MAX_CONTEXT_TOKEN_BUDGET,
+  selectAdaptiveContextMessages, type AdaptiveSelectionOptions, type RedactedMessageItem
+} from "./adaptive-context.js";
 import { redactSensitiveText, type RedactionCategory } from "./redactor.js";
-import { normalizeWhitespace, safeSliceUtf16 } from "./text-normalize.js";
+import { normalizeWhitespace } from "./text-normalize.js";
 import { removeMessagesFromList, upsertMessageInList, type WindowRemovalCriteria } from "./window-buffer-ops.js";
 
-export const MAX_CONTEXT_MESSAGES = 5;
-export const MAX_CONTEXT_CHARS = 1500;
+export { estimateTokenCount, MAX_BUFFERED_HISTORY_MESSAGES, MAX_CONTEXT_CHARS, MAX_CONTEXT_MESSAGES, MAX_CONTEXT_TOKEN_BUDGET, type AdaptiveSelectionOptions };
+
 const MAX_TRACKED_CHATS = 100;
 
 export class CrossChatMixingError extends Error {
@@ -26,7 +30,11 @@ export interface ContextWindowResult {
   readonly chatId: string;
   readonly messages: readonly ChatMessage[];
   readonly combinedChars: number;
+  readonly estimatedTokens: number;
   readonly truncated: boolean;
+  readonly droppedNoiseCount: number;
+  readonly selectedIndices: readonly number[];
+  readonly mappedFocusFromIndex?: number;
   readonly redactionCount: number;
   readonly redactionCategories: readonly RedactionCategory[];
 }
@@ -64,74 +72,41 @@ function validateChatMessages(chatId: string, rawMessages: readonly ChatMessage[
   return valid;
 }
 
-export function buildSingleChatContextWindow(
-  targetChatId: string,
+function prepareRedactedHistory(
+  chatId: string,
   rawMessages: readonly ChatMessage[]
-): ContextWindowResult {
-  const chatId = targetChatId.trim();
-  if (chatId.length === 0) {
-    throw new Error("targetChatId must be non-empty");
-  }
-
+): { readonly items: readonly RedactedMessageItem[]; readonly historyTrimmed: boolean; readonly droppedLead: number } {
   const deduped = dedupeByStableIdKeepLatest(validateChatMessages(chatId, rawMessages));
-  const tailTruncated = deduped.length > MAX_CONTEXT_MESSAGES;
-  const candidateTail = tailTruncated ? deduped.slice(-MAX_CONTEXT_MESSAGES) : deduped;
+  const historyTrimmed = deduped.length > MAX_BUFFERED_HISTORY_MESSAGES;
+  const droppedLead = historyTrimmed ? deduped.length - MAX_BUFFERED_HISTORY_MESSAGES : 0;
+  const candidateHistory = historyTrimmed ? deduped.slice(-MAX_BUFFERED_HISTORY_MESSAGES) : deduped;
 
-  // Mandatory redaction runs unconditionally BEFORE any 1,500-char UTF-16-safe slicing.
-  const redactedItems = candidateTail.map((raw) => {
+  // Mandatory redaction runs unconditionally BEFORE any adaptive selection or 1,500-char slicing.
+  const items: RedactedMessageItem[] = candidateHistory.map((raw) => {
     const res = redactSensitiveText(normalizeWhitespace(raw.text));
-    const message: ChatMessage = {
-      ...(raw.sourceMessageId !== undefined ? { sourceMessageId: raw.sourceMessageId } : {}),
-      chatId,
-      text: res.redactedText,
-      timestampMs: raw.timestampMs
-    };
+    const message: ChatMessage = { ...(raw.sourceMessageId !== undefined ? { sourceMessageId: raw.sourceMessageId } : {}), chatId, text: res.redactedText, timestampMs: raw.timestampMs };
     return { message, redactionCount: res.redactionCount, categories: res.categories };
   });
+  return { items, historyTrimmed, droppedLead };
+}
 
-  const selectedReverse: ChatMessage[] = [];
-  const categories = new Set<RedactionCategory>();
-  let redactionCount = 0;
-  let combinedChars = 0;
-  let truncated = tailTruncated;
-
-  for (let i = redactedItems.length - 1; i >= 0; i -= 1) {
-    const item = redactedItems[i];
-    if (item === undefined) continue;
-    const candidate = item.message;
-    if (selectedReverse.length === 0 && candidate.text.length > MAX_CONTEXT_CHARS) {
-      const sliced = safeSliceUtf16(candidate.text, MAX_CONTEXT_CHARS).trim();
-      selectedReverse.push({ ...candidate, text: sliced });
-      combinedChars = sliced.length;
-      redactionCount += item.redactionCount;
-      item.categories.forEach((cat) => categories.add(cat));
-      truncated = true;
-      break;
-    }
-    if (combinedChars + candidate.text.length > MAX_CONTEXT_CHARS) {
-      truncated = true;
-      break;
-    }
-    selectedReverse.push(candidate);
-    combinedChars += candidate.text.length;
-    redactionCount += item.redactionCount;
-    item.categories.forEach((cat) => categories.add(cat));
-  }
-
-  selectedReverse.reverse();
+export function buildSingleChatContextWindow(
+  targetChatId: string, rawMessages: readonly ChatMessage[], options?: AdaptiveSelectionOptions
+): ContextWindowResult {
+  const chatId = targetChatId.trim();
+  if (chatId.length === 0) throw new Error("targetChatId must be non-empty");
+  const { items, historyTrimmed, droppedLead } = prepareRedactedHistory(chatId, rawMessages);
+  const adjFocus = options?.focusFromIndex !== undefined ? Math.max(0, options.focusFromIndex - droppedLead) : undefined;
+  const sel = selectAdaptiveContextMessages(items, { ...options, ...(adjFocus !== undefined ? { focusFromIndex: adjFocus } : {}) });
   return {
-    chatId,
-    messages: selectedReverse,
-    combinedChars,
-    truncated,
-    redactionCount,
-    redactionCategories: [...categories]
+    chatId, messages: sel.messages, combinedChars: sel.combinedChars, estimatedTokens: sel.estimatedTokens,
+    truncated: historyTrimmed || sel.truncated, droppedNoiseCount: sel.droppedNoiseCount, selectedIndices: sel.selectedIndices,
+    ...(sel.mappedFocusFromIndex !== undefined ? { mappedFocusFromIndex: sel.mappedFocusFromIndex } : {}),
+    redactionCount: sel.redactionCount, redactionCategories: sel.redactionCategories
   };
 }
 
-export async function buildStableMessageIdentity(
-  message: ChatMessage
-): Promise<StableMessageIdentity> {
+export async function buildStableMessageIdentity(message: ChatMessage): Promise<StableMessageIdentity> {
   const stableId = message.sourceMessageId?.trim();
   const hasStable = stableId !== undefined && stableId.length > 0;
   const fingerprint = await buildMessageFingerprint({
@@ -168,31 +143,32 @@ export class SingleChatWindowBuffer {
     return removedCount;
   }
 
-  getWindow(chatId: string): ContextWindowResult {
+  getWindow(chatId: string, options?: AdaptiveSelectionOptions): ContextWindowResult {
     const cleanId = chatId.trim();
-    return buildSingleChatContextWindow(cleanId, this.buckets.get(cleanId) ?? []);
+    return buildSingleChatContextWindow(cleanId, this.buckets.get(cleanId) ?? [], options);
   }
 
-  clearChat(chatId: string): void {
-    this.buckets.delete(chatId.trim());
-  }
-
-  clearAll(): void {
-    this.buckets.clear();
-  }
+  clearChat(chatId: string): void { this.buckets.delete(chatId.trim()); }
+  clearAll(): void { this.buckets.clear(); }
 
   private commitMessages(rawChatId: string, messages: readonly ChatMessage[]): ContextWindowResult {
     const chatId = rawChatId.trim();
     if (chatId.length === 0) throw new Error("message.chatId must be non-empty");
-    const window = buildSingleChatContextWindow(chatId, messages);
-    if (window.messages.length === 0) return window;
-    this.buckets.delete(chatId);
-    this.buckets.set(chatId, [...window.messages]);
-    while (this.buckets.size > MAX_TRACKED_CHATS) {
-      const oldestKey = this.buckets.keys().next().value;
-      if (oldestKey === undefined) break;
-      this.buckets.delete(oldestKey);
+    const { items, historyTrimmed } = prepareRedactedHistory(chatId, messages);
+    const sel = selectAdaptiveContextMessages(items);
+    if (items.length > 0) {
+      this.buckets.delete(chatId);
+      this.buckets.set(chatId, items.map((it) => it.message));
+      while (this.buckets.size > MAX_TRACKED_CHATS) {
+        const oldestKey = this.buckets.keys().next().value;
+        if (oldestKey === undefined) break;
+        this.buckets.delete(oldestKey);
+      }
     }
-    return window;
+    return {
+      chatId, messages: sel.messages, combinedChars: sel.combinedChars, estimatedTokens: sel.estimatedTokens,
+      truncated: historyTrimmed || sel.truncated, droppedNoiseCount: sel.droppedNoiseCount,
+      selectedIndices: sel.selectedIndices, redactionCount: sel.redactionCount, redactionCategories: sel.redactionCategories
+    };
   }
 }

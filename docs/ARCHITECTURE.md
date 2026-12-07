@@ -32,7 +32,7 @@
 ## 6. Module Layout (`src/`, `< 200` lines/file, pure LF, named exports)
 - `src/manifest-config.ts`: Least-privilege MV3 manifest builder.
 - `src/domain/`: `temporal.ts`, `schemas.ts`, `draft-normalizer.ts`, `endpoint-allowlist.ts`, `account-binding.ts`, `conversation-identity.ts`, `event-id.ts`, `event-match.ts`, `lifecycle.ts`, `messages.ts`, `retention.ts`, `storage-adapter.ts`, `storage-barrier.ts`, `storage-locks.ts`, `storage-schemas.ts`, `storage-wipe.ts`, `storage-repo.ts`, `logger.ts`.
-- `src/prefilter/`: `text-normalize.ts`, `redactor-patterns.ts`, `redactor.ts`, `intent-filter.ts`, `window-buffer-ops.ts`, `context-window.ts`, `pipeline.ts`.
+- `src/prefilter/`: `text-normalize.ts`, `redactor-patterns.ts`, `redactor.ts`, `intent-filter.ts`, `event-state-memory.ts`, `adaptive-context.ts`, `window-buffer-ops.ts`, `context-window.ts`, `pipeline.ts`.
 - `src/llm/`: `extractor-port.ts`, `prompt-builder.ts`, `grounding.ts`, `response-validator.ts`, `gemini-http.ts`, `gemini-extractor.ts`.
 - `src/calendar/`: `template-url.ts`, `oauth-client.ts`, `account-resolver.ts`, `event-matcher.ts`, `calendar-http.ts`, `calendar-create.ts`, `calendar-mutations.ts`, `write-ledger.ts`, `mutation-reconciler.ts`, `reconciler.ts`, `calendar-client.ts`.
 - `src/content/`: `conversation-resolver.ts`, `dom-selectors.ts`, `dom-message-tracker.ts`, `zalo-dom-adapter.ts`, `suggestion-queue.ts`, `card-edit-state.ts`, `card-candidate-dom.ts`, `card-dom.ts`, `suggestion-card.ts`, `content-trigger-sync.ts`, `content-controller.ts`, `content-entry.ts`.
